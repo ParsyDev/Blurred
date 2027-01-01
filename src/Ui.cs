@@ -1,0 +1,243 @@
+using System.Numerics;
+using Raylib_cs;
+using static Raylib_cs.Raylib;
+namespace Blurred;
+
+/// <summary>Dark and quiet: straight charcoal panels, heavy upright headings, narrow plain text and a single accent colour. Only the race place keeps its slant and its gold.</summary>
+static unsafe class Ui
+{
+    public static Font Font, Fat; static Shader fill, dots; public static float U = 1, Time; public static bool OverUi, Clicked;
+    public static readonly Color Ink = new(14, 13, 20, 255), Panel = new(14, 13, 20, 235), Paper = new(255, 255, 255, 255), Red = new(255, 74, 88, 255), Soft = new(150, 156, 174, 255), Steel = new(158, 176, 200, 255), Slate = new(40, 43, 54, 255), Night = new(17, 18, 24, 255), GoldLo = new(244, 120, 16, 255), GoldHi = new(255, 232, 96, 255);
+    public static readonly Color Accent = new(104, 208, 255, 255);
+    public static Color Mix(Color a, Color b, float t) => new((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t), (byte)255);
+    /// <summary>Straight panel, the basic shape of this UI.</summary>
+    public static void Skew(float x, float y, float w, float h, Color c, float _ = 0) => Rect(x, y, w, h, c);
+    /// <summary>A picture in a plain panel, left and right swapped like in a real mirror.</summary>
+    public static void Glass(Texture2D t, float x, float y, float w, float h, float k)
+    {
+        k = 0; float d = h * k / 2, o = d / w; Vector2 a = new Vector2(x + d, y) * U, b = new Vector2(x - d, y + h) * U, e = new Vector2(x + w - d, y + h) * U, f = new Vector2(x + w + d, y) * U; Rlgl.DrawRenderBatchActive(); Rlgl.SetTexture(t.Id); Rlgl.Begin(DrawMode.Quads); Rlgl.Color4ub(255, 255, 255, 255);
+        float L(float u) => 1 - (u + 0.03f) / 1.06f; Rlgl.TexCoord2f(L(o), 1); Rlgl.Vertex2f(a.X, a.Y); Rlgl.TexCoord2f(L(-o), 0); Rlgl.Vertex2f(b.X, b.Y); Rlgl.TexCoord2f(L(1 - o), 0); Rlgl.Vertex2f(e.X, e.Y); Rlgl.TexCoord2f(L(1 + o), 1); Rlgl.Vertex2f(f.X, f.Y); Rlgl.End(); Rlgl.SetTexture(0);
+    }
+    public static bool Zone(float x, float y, float w, float h) { bool o = Over(x, y, w, h); OverUi |= o; return o; }
+    /// <summary>Flat heavy text. y is the vertical centre.</summary>
+    public static void Lean(string s, float x, float y, float z, Color c, int align = 0)
+    {
+        var m = MeasureTextEx(Fat, s, z * U, 0); float px = x * U - m.X * Wide * (align == 0 ? 0 : align == 1 ? 0.5f : 1); Rlgl.PushMatrix(); Rlgl.Translatef(px, y * U, 0); float* k = stackalloc float[16] { Wide, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }; Rlgl.MultMatrixf(k); DrawTextEx(Fat, s, new(0, -m.Y / 2), z * U, 0, c); Rlgl.PopMatrix();
+    }
+    /// <summary>A column of choices. The active one is filled white. Returns the chosen line.</summary>
+    public static int TypeMenu(string id, string[] items, ref int sel, float x, float y, float small, float large)
+    {
+        int hit = -1; if (IsKeyPressed(KeyboardKey.Down)) sel = (sel + 1) % items.Length; if (IsKeyPressed(KeyboardKey.Up)) sel = (sel + items.Length - 1) % items.Length; if (IsKeyPressed(KeyboardKey.Enter)) hit = sel; for (int i = 0; i < items.Length; i++)
+        {
+            string key = id + i; hover.TryGetValue(key, out float a); a += ((i == sel ? 1 : 0) - a) * (1 - MathF.Exp(-18 * GetFrameTime())); hover[key] = a; float h = large * 1.3f, w = 380;
+            if (Zone(x, y, w, h)) { sel = i; if (Clicked) hit = i; }
+            Rect(x, y, w, h, Blend(Slate, 0.55f)); if (a > 0.02f) Rect(x, y, w * (0.25f + 0.75f * a), h, new(255, 255, 255, (int)(a * 255)));
+            Lean(items[i], x + 20, y + h / 2, small, Mix(Paper, Ink, Math.Clamp(a * 1.6f, 0, 1))); y += h + 6;
+        }
+        return hit;
+    }
+    public static float SW => GetScreenWidth() / U; public static float SH => GetScreenHeight() / U; public static Vector2 Mouse => GetMousePosition() / U;
+    const float Wide = 1.14f, Narrow = 0.87f; static readonly Dictionary<string, RenderTexture2D> words = new(); static readonly Dictionary<string, float> hover = new();
+
+    public static void Load()
+    {
+        string dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts); var ch = Enumerable.Range(32, 224).ToArray();
+        Font L(string n, int z) { var f = Path.Combine(dir, n); var r = File.Exists(f) ? LoadFontEx(f, z, ch, ch.Length) : GetFontDefault(); GenTextureMipmaps(ref r.Texture); SetTextureFilter(r.Texture, TextureFilter.Trilinear); return r; }
+        Font = L("bahnschrift.ttf", 64); Fat = L("ariblk.ttf", 160); fill = LoadShaderFromMemory(null!, Shaders.TextFill); dots = LoadShaderFromMemory(null!, Shaders.WordDots);
+        var huge = LoadFontEx(Path.Combine(dir, "ariblk.ttf"), 480, "SOLHTJINBUDY".Select(c => (int)c).ToArray(), 12); if (huge.Texture.Id == 0 || huge.Texture.Id == GetFontDefault().Texture.Id) huge = Fat; SetTextureFilter(huge.Texture, TextureFilter.Bilinear);
+        foreach (var w in new[] { "SOLO", "HOST", "JOIN", "BUILD", "LOBBY" })
+        {
+            var m = MeasureTextEx(huge, w, 480, 0); int tw = (int)m.X + 24; var full = LoadRenderTexture(tw, 400); var at = new Vector2(12, 200 - m.Y / 2);
+            BeginTextureMode(full); ClearBackground(new Color(255, 255, 255, 0)); DrawTextEx(huge, w, at, 480, 0, Color.White); EndTextureMode();
+            SetTextureFilter(full.Texture, TextureFilter.Bilinear); words[w] = full;
+        }
+    }
+    public static bool Ok => new[] { fill, dots }.All(s => s.Id != 0 && s.Id != Rlgl.GetShaderIdDefault());
+    public static float W(string s, float z) => MeasureTextEx(Font, s, z * U, 0).X / U * Narrow;
+    /// <summary>Narrow plain text. y is the top edge.</summary>
+    public static void T(string s, float x, float y, float z, Color c, int align = 0)
+    {
+        Rlgl.PushMatrix(); Rlgl.Translatef(MathF.Round(x * U - (align == 0 ? 0 : W(s, z) * U * (align == 1 ? 0.5f : 1))), MathF.Round(y * U), 0); Rlgl.Scalef(Narrow, 1, 1); DrawTextEx(Font, s, default, z * U, 0, c); Rlgl.PopMatrix();
+    }
+    /// <summary>Narrow text straight over the world: no panel, only a soft shadow.</summary>
+    public static void Over(string s, float x, float y, float z, Color c, int align = 0)
+    {
+        byte a = (byte)(c.A * 0.42f); T(s, x + 1.6f, y + 1.6f, z, new(0, 0, 0, (int)a), align); T(s, x - 0.8f, y + 0.8f, z, new(0, 0, 0, (int)a), align); T(s, x, y, z, c, align);
+    }
+    /// <summary>A soft dark patch that keeps the text over it readable.</summary>
+    public static void Shade(float x, float y, float r, float a) => DrawCircleGradient(new Vector2(x, y) * U, r * U, new Color(8, 9, 13, (int)(255 * a)), new Color(8, 9, 13, 0));
+    static Vector2 Dir(float deg) => new(MathF.Cos(deg * MathF.PI / 180), MathF.Sin(deg * MathF.PI / 180));
+    /// <summary>The speedometer: fine ticks, a needle and the number. The part only nitro reaches is accent coloured.</summary>
+    public static void Speedo(float cx, float cy, float r, float kmh, float cruise, bool boost, float pace = 1)
+    {
+        float max = pace < 1.1f ? 300 : pace < 1.5f ? 400 : 500; var o = new Vector2(cx, cy) * U; float A(float v) => 150 + 240 * Math.Clamp(v / max, 0, 1);
+        for (int i = 0; i <= 30; i++)
+        {
+            float v = max * i / 30; bool big = i % 6 == 0, mid = i % 3 == 0; var d = Dir(A(v)); var c = v > cruise ? Accent : Paper; float len = big ? 15 : mid ? 11 : 6; DrawLineEx(o + d * (r - len) * U, o + d * r * U, (big ? 2.6f : 1.6f) * U, big || mid ? c : Blend(c, 0.65f));
+            if (big) { var p = new Vector2(cx, cy) + d * (r - 29); Over($"{v:0}", p.X, p.Y - 9, 18, c, 1); }
+        }
+        var n = Dir(A(kmh)); DrawLineEx(o - n * 10 * U, o + n * (r - 44) * U, 3.4f * U, boost ? Accent : Paper); DrawCircleV(o, 7 * U, Night); DrawCircleV(o, 4 * U, boost ? Accent : Paper);
+        Over($"{kmh:0}", cx, cy + 26, 52, boost ? Accent : Paper, 1); Over("KM/H", cx, cy + 75, 15, Soft, 1);
+    }
+    /// <summary>A round pane of dark glass, a little lighter towards its rim, like the item tiles.</summary>
+    static void Pane(Vector2 o, float r, Color c, float tint) { DrawCircleV(o, r * U, new Color(10, 12, 18, 125)); DrawCircleGradient(o, r * U, Blend(c, 0), Blend(c, tint)); }
+    /// <summary>A glowing arc: a bright thin line with soft light around it. r is the middle of the line.</summary>
+    static void Neon(Vector2 o, float r, float w, float a0, float a1, Color c, float glow = 1)
+    {
+        if (a1 - a0 < 0.5f) return; for (int k = 7; k > 0; k--) { float s = w / 2 + k * 1.3f; DrawRing(o, MathF.Max(0, r - s) * U, (r + s) * U, a0, a1, 64, Blend(c, Math.Clamp(0.055f * glow, 0, 1))); }
+        DrawRing(o, (r - w / 2) * U, (r + w / 2) * U, a0, a1, 64, c); DrawRing(o, (r - w * 0.18f) * U, (r + w * 0.18f) * U, a0, a1, 64, Mix(c, Color.White, 0.65f));
+    }
+    /// <summary>A small ring gauge with its value inside.</summary>
+    public static void Gauge(float cx, float cy, float r, float f, string val, string cap, Color c, float wide = 4)
+    {
+        var o = new Vector2(cx, cy) * U; f = Math.Clamp(f, 0, 1); Pane(o, r, c, 0.10f); DrawRing(o, (r - 3) * U, (r - 1.5f) * U, 150, 390, 64, Blend(c, 0.28f)); Neon(o, r - 2.5f, wide * 0.8f, 150, 150 + 240 * f, c, wide > 5 ? 1.5f : 1); Over(val, cx, cy - 11, 23, c, 1); Over(cap, cx, cy + r - 11, 14, Paper, 1);
+    }
+    /// <summary>Small caption in capitals.</summary>
+    public static void Cap(string s, float x, float y, Color c, int align = 0, float z = 16) => T(s.ToUpperInvariant(), x, y, z, c, align);
+    public static Color Blend(Color c, float a) { c.A = (byte)(255 * a); return c; }
+    public static float FatW(string s, float z) => MeasureTextEx(Fat, s, z * U, 0).X / U * Wide;
+
+    /// <summary>Flat extra-wide heading. y is the vertical centre.</summary>
+    public static void Head(string s, float x, float y, float z, Color c, int align = 0)
+    {
+        var m = MeasureTextEx(Fat, s, z * U, 0); float px = x * U - m.X * Wide * (align == 0 ? 0 : align == 1 ? 0.5f : 1); Rlgl.PushMatrix(); Rlgl.Translatef(px, y * U, 0); Rlgl.Scalef(Wide, 1, 1); DrawTextEx(Fat, s, new(0, -m.Y / 2), z * U, 0, c); Rlgl.PopMatrix();
+    }
+    /// <summary>Kart-style text over the world: slanted, dark outline, colour gradient.</summary>
+    public static void Big(string s, float x, float y, float z, Color hi, Color lo, int align = 0, float slant = 0, float alpha = 1)
+    {
+        var m = MeasureTextEx(Fat, s, z * U, 0); float px = x * U - Wide * (align == 0 ? 0 : align == 1 ? m.X / 2 : m.X), o = MathF.Max(1.2f, z * U * 0.06f); byte al = (byte)(alpha * 255);
+        Rlgl.PushMatrix(); Rlgl.Translatef(px, y * U, 0); float* k = stackalloc float[16] { Wide, 0, 0, 0, -slant, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }; Rlgl.MultMatrixf(k); var at = new Vector2(0, -m.Y / 2);
+        for (int i = 0; i < 12; i++) { float a = i * MathF.Tau / 12; DrawTextEx(Fat, s, at + new Vector2(MathF.Cos(a), MathF.Sin(a) + 0.5f) * o, z * U, 0, new Color((byte)10, (byte)12, (byte)18, (byte)(al / 14))); }
+        DrawTextEx(Fat, s, at, z * U, 0, new Color(hi.R, hi.G, hi.B, al)); Rlgl.PopMatrix();
+    }
+    /// <summary>Starts the print look for large letters: one colour on top, dots of the second one growing towards the bottom.</summary>
+    static void Dots(Color hi, Color lo, float y, float high)
+    {
+        BeginShaderMode(fill); void V3(string n, Color c) => SetShaderValue(fill, GetShaderLocation(fill, n), new Vector3(c.R, c.G, c.B) / 255, ShaderUniformDataType.Vec3); V3("top", hi); V3("bot", lo);
+        float cy = GetScreenHeight() - y * U; SetShaderValue(fill, GetShaderLocation(fill, "span"), new Vector2(cy - high * 0.34f, cy + high * 0.34f), ShaderUniformDataType.Vec2);
+    }
+    /// <summary>A tilted tag that slaps onto the screen.</summary>
+    public static void Sticker(string s, float x, float y, float z, Color bg, float age, float left, float tilt = 0)
+    {
+        float k = 1 + 0.9f * MathF.Exp(-13 * age) + 0.06f * MathF.Exp(-4 * age) * MathF.Sin(age * 26); byte a = (byte)(Math.Clamp(left * 6, 0, 1) * 255); float w = FatW(s, z) * U + z * U * 0.9f, h = z * U * 1.12f;
+        Rlgl.PushMatrix(); Rlgl.Translatef(x * U, y * U, 0); Rlgl.Rotatef(tilt * (1 + 1.4f * MathF.Exp(-9 * age)), 0, 0, 1); Rlgl.Scalef(k, k, 1);
+        DrawRectangleRec(new(-w / 2, -h / 2, w, h), new Color(Night.R, Night.G, Night.B, (byte)(a * 0.92f))); DrawRectangleRec(new(-w / 2, -h / 2, z * U * 0.14f, h), new Color(bg.R, bg.G, bg.B, a));
+        var m = MeasureTextEx(Fat, s, z * U, 0); Rlgl.Scalef(Wide, 1, 1); Dots(Paper, bg, y, m.Y * k); DrawTextEx(Fat, s, new(-m.X / 2 + z * U * 0.05f, -m.Y / 2), z * U, 0, new Color((byte)255, (byte)255, (byte)255, a)); EndShaderMode(); Rlgl.PopMatrix();
+    }
+    /// <summary>Bright plates drawn in this frame, in pixels: middle and half size. A negative last number means a disc.</summary>
+    public static readonly List<Vector4> Plates = new();
+    static void Mark(float x, float y, float w, float h, Color c) { if (c.A > 120 && Math.Max(c.R, Math.Max(c.G, c.B)) > 130 && w > 18 && h > 16) Plates.Add(new Vector4(x + w / 2, y + h / 2, w / 2, h / 2) * U); }
+    public static void Rect(float x, float y, float w, float h, Color c) { Mark(x, y, w, h, c); DrawRectangleRec(new(x * U, y * U, w * U, h * U), c); }
+    public static void Frame(float x, float y, float w, float h, float t, Color c) => DrawRectangleLinesEx(new(x * U, y * U, w * U, h * U), t * U, c);
+    static void RR(float x, float y, float w, float h, float r, Color c) { Mark(x, y, w, h, c); DrawRectangleRounded(new(x * U, y * U, w * U, h * U), Math.Clamp(2 * r / MathF.Min(w, h), 0, 1), 10, c); }
+    public static bool Over(float x, float y, float w, float h) { var m = Mouse; return m.X >= x && m.X < x + w && m.Y >= y && m.Y < y + h; }
+    public static void Box(float x, float y, float w, float h, float _ = 0) { Skew(x, y, w, h, Panel, 0.05f); OverUi |= Over(x, y, w, h); }
+    /// <summary>style 0 normal, 1 main action (accent), 2 leave or cancel.</summary>
+    public static void Row(float x, float y, float w, float h, Color tick, bool mine) { Skew(x, y, w, h, mine ? Paper : Panel); Skew(x + w, y, 5, h, tick); }
+    public static bool Button(string s, float x, float y, float w, float h, bool on = true, int style = 0)
+    {
+        bool o = on && Over(x, y, w, h); OverUi |= Over(x, y, w, h); bool hit = o && Clicked; string id = s + (int)x + (int)y; hover.TryGetValue(id, out float a); a += ((o ? 1 : 0) - a) * (1 - MathF.Exp(-20 * GetFrameTime())); hover[id] = a; 
+        Color bg = !on ? new(30, 32, 40, 255) : style == 1 ? Mix(Accent, Paper, a) : style == 2 ? Mix(Slate, Red, a) : Mix(Slate, Paper, a), fg = !on ? new(96, 100, 116, 255) : style == 1 ? Ink : style == 2 ? Paper : Mix(Paper, Ink, a);
+        Rect(x, y, w, h, bg); float z = MathF.Min(h * 0.58f, 30); s = s.ToUpperInvariant(); if (style == 1) { z = MathF.Min(h * 0.42f, 28); while (FatW(s, z) > w - 24 && z > 7) z -= 0.5f; Lean(s, x + w / 2, y + h / 2, z, fg, 1); } else { while (W(s, z) > w - 14 && z > 7) z -= 0.5f; T(s, x + w / 2, y + h / 2 - z * 0.5f, z, fg, 1); } return hit;
+    }
+    public static void Bar(float x, float y, float w, float h, float f, Color c)
+    {
+        f = Math.Clamp(f, 0, 1); Skew(x - 2, y - 2, w + 4, h + 4, new(14, 13, 20, 200), 0.3f); if (f > 0) Skew(x, y, w * f, h, c, 0.3f);
+    }
+    public static float Tag(string label, string val, float x, float y, float h, Color bg)
+    { float lw = FatW(label, h * 0.42f) + 24, vw = FatW(val, h * 0.72f) + 26; Skew(x, y, lw + vw, h, Panel); Lean(label, x + 12, y + h / 2, h * 0.42f, Soft); Lean(val, x + lw + 5, y + h / 2, h * 0.72f, bg); return lw + vw; }
+    public static void Key(string k, float x, float y) { float w = KeyW(k); RR(x, y, w, 22, 4, Paper); T(k, x + w / 2, y + 3.5f, 15, Ink, 1); }
+    public static float KeyW(string k) => MathF.Max(24, W(k, 15) + 14);
+
+    /// <summary>Menu backdrop: charcoal with one huge dotted word behind the car.</summary>
+    public static void Wall(string lit, float age, float left = 48)
+    {
+        float sw = GetScreenWidth(), sh = GetScreenHeight(), e = 1 - MathF.Exp(-10 * age); ClearBackground(Night); DrawRectangleGradientV(0, 0, (int)sw, (int)(sh * 0.60f), new Color(26, 28, 35, 255), new Color(46, 49, 60, 255));
+        var l = words[lit].Texture; float lw = sw - (48 + left) * U, lh = MathF.Min(lw * l.Height / l.Width, sh * 0.62f); // letters may be stretched a little wider, never taller
+        BeginShaderMode(dots); SetShaderValue(dots, GetShaderLocation(dots, "cell"), MathF.Max(4, MathF.Round(6 * U)), ShaderUniformDataType.Float); SetShaderValue(dots, GetShaderLocation(dots, "hole"), 0.62f, ShaderUniformDataType.Float);
+        DrawTexturePro(l, new(0, 0, l.Width, -l.Height), new(left * U + (1 - e) * 60 * U, sh * 0.305f - lh / 2, lw, lh), default, 0, new Color(206, 213, 230, (int)(235 * e))); EndShaderMode();
+    }
+    /// <summary>A large tile with a small line above a heavy title. The chosen one is white.</summary>
+    public static bool Tile(string id, string over, string title, float x, float y, float w, float h, bool sel, out bool hot)
+    {
+        hot = Zone(x, y, w, h); hover.TryGetValue(id, out float a); a += ((sel ? 1 : 0) - a) * (1 - MathF.Exp(-16 * GetFrameTime())); hover[id] = a;
+        Rect(x, y, w, h, hot ? Slate : new Color(33, 36, 45, 255)); if (a > 0.01f) Rect(x, y, w, h, new(255, 255, 255, (int)(255 * a))); Rect(x, y + h - 4, w * a, 4, Accent);
+        float z = 27; while (FatW(title, z) > w - 36) z -= 0.5f; Cap(over, x + 18, y + h - 64, Mix(Soft, new(84, 88, 104, 255), a), 0, 17); Lean(title, x + 18, y + h - 29, z, Mix(Paper, Ink, a)); return hot && Clicked;
+    }
+    /// <summary>A setting as a tile: caption, large value, arrows in the corner.</summary>
+    public static void Choice(string cap, string val, float x, float y, float w, float h, Action<int>? go, string less = "<", string more = ">")
+    {
+        Zone(x, y, w, h); Rect(x, y, w, h, new(33, 36, 45, 255)); Cap(cap, x + 18, y + h - 64, Soft, 0, 17); float z = 27; while (FatW(val, z) > w - 36) z -= 0.5f; Lean(val, x + 18, y + h - 29, z, Paper); if (go == null) return; if (Button(less, x + w - 86, y + 12, 34, 30)) go(-1); if (Button(more, x + w - 46, y + 12, 34, 30)) go(1);
+    }
+    /// <summary>The outline of the current map as a thin line.</summary>
+    public static void MiniTrack(float x, float y, float w, float h, Color c, float thick = 2.5f)
+    {
+        var (lo, hi) = (Track.Cur.Min, Track.Cur.Max); var s = hi - lo; float k = MathF.Min(w / s.X, h / s.Y); int n = Track.Count, st = Math.Max(1, n / 120); Vector2 M(int i) => (new Vector2(x + w / 2, y + h / 2) + (Track.P[i] - (lo + hi) / 2) * k) * U; for (int i = 0; i < n; i += st) { var p = M(i); DrawLineEx(p, M(Math.Min(i + st, n) % n), thick * U, c); DrawCircleV(p, thick * U / 2, c); }
+    }
+    public static void UltSign(int kind, float cx, float cy, float r, Color c) => Sign(kind, new Vector2(cx, cy) * U, r * U, c);
+    /// <summary>The white item symbols, drawn once at start-up.</summary>
+    public static readonly Texture2D[] Icons = new Texture2D[10];
+    public static void Icon(Item it, float cx, float cy, float s, float fade = 1)
+    {
+        var t = Icons[(int)it]; if (t.Id == 0) return; float w = s * 1.1f * U; DrawTexturePro(t, new(0, 0, t.Width, t.Height), new(cx * U - w / 2, cy * U - w / 2, w, w), default, 0, new Color((byte)255, (byte)255, (byte)255, (byte)(255 * fade)));
+    }
+    /// <summary>A pane of coloured glass, the same as behind the cars.</summary>
+    public static void Glass(float cx, float cy, float s, Color c, float fade = 1) { var t = Render.Tile; float w = s / 0.75f * U; var r = new Rectangle(cx * U - w / 2, cy * U - w / 2, w, w); DrawRectangleRounded(new((cx - s / 2 + 1) * U, (cy - s / 2 + 1) * U, (s - 2) * U, (s - 2) * U), 0.29f, 8, new Color(10, 12, 18, (int)(105 * fade))); DrawTexturePro(t, new(0, 0, t.Width, t.Height), r, default, 0, new Color(c.R, c.G, c.B, (byte)(235 * fade))); }
+    /// <summary>The round ultimate badge: a ring that fills up with the percentage inside, and the ability's sign lit up once it is ready.</summary>
+    public static void UltIcon(int kind, float cx, float cy, float r, float f, bool on, string key)
+    {
+        bool rdy = f >= 1 && !on, lit = rdy || on; float q = 0.5f + 0.5f * MathF.Sin(Time * 5); if (rdy) r *= 1.05f + 0.02f * q; var o = new Vector2(cx, cy) * U; var c = on ? Mix(Accent, Paper, 0.5f) : Accent;
+        Pane(o, r, c, lit ? 0.42f + 0.12f * q : 0.10f); DrawRing(o, (r - 3) * U, (r - 1.5f) * U, 0, 360, 72, Blend(c, 0.28f)); Neon(o, r - 2.5f, lit ? 4.5f : 4, -90, -90 + 360 * Math.Clamp(f, 0, 1), c, lit ? 1.5f + 0.7f * q : 1);
+        if (lit) for (int k = 0; k < 8; k++) { var d = Dir(k * 45) * 2.2f * U; Sign(kind, o + d, r * 0.56f * U, Blend(c, 0.10f)); } Sign(kind, o, r * 0.56f * U, lit ? Color.White : Blend(Paper, 0.55f)); Over(rdy ? key : on ? "" : (int)(f * 100) + "%", cx, cy + r + 4, rdy ? 17 : 14, Paper, 1);
+    }
+    /// <summary>The sign of each car's ultimate. 0: snowflake, 1: police barrier, 2: charging forward, 3: car body up on springs, 4: grappling hook, 5: streams of air.</summary>
+    static void Sign(int kind, Vector2 o, float r, Color c)
+    {
+        if (kind == 1)
+        {
+            foreach (int s in new[] { -1, 1 }) { DrawRectangleV(o + new Vector2(s * 0.72f - 0.07f, -0.5f) * r, new Vector2(0.14f, 1.4f) * r, c); DrawCircleV(o + new Vector2(s * 0.72f, -0.72f) * r, 0.17f * r, c); }
+            foreach (float y in new[] { -0.34f, 0.18f }) for (int k = 0; k < 5; k++) { float x = -1 + k * 0.4f; Vector2 P(float a, float b) => o + new Vector2(a, b) * r; var q = c; if (k % 2 == 1) q.A = (byte)(c.A * 0.45f); DrawRectangleV(P(x, y), new Vector2(0.4f, 0.36f) * r, q); } return;
+        }
+        if (kind == 4)
+        {   // three claws flying up to the right, the rope behind them
+            float w4 = MathF.Max(2, r * 0.18f), h = MathF.Sqrt(0.5f); Vector2 P(float a, float b) => o + new Vector2(a * h - b * h, -a * h - b * h) * r; void L(Vector2 a, Vector2 b) { DrawLineEx(a, b, w4, c); DrawCircleV(a, w4 / 2, c); DrawCircleV(b, w4 / 2, c); }
+            L(P(-0.35f, 0), P(0.98f, 0)); foreach (int s in new[] { -1, 1 }) { L(P(0.98f, 0), P(0.80f, s * 0.48f)); L(P(0.80f, s * 0.48f), P(0.36f, s * 0.68f)); L(P(0.36f, s * 0.68f), P(0.42f, s * 0.40f)); }
+            for (int k = 0; k < 8; k++) { float x0 = -0.35f - k * 0.09f, x1 = x0 - 0.09f; L(P(x0, 0.13f * MathF.Sin(k * 0.79f)), P(x1, 0.13f * MathF.Sin((k + 1) * 0.79f))); } return;
+        }
+        if (kind == 5)
+        {
+            float w5 = MathF.Max(2, r * 0.19f); Vector2 P(float a, float b) => o + new Vector2(a, b) * r; foreach (var (x0, x1, y) in new[] { (-0.95f, 0.30f, -0.52f), (-0.60f, 0.92f, 0f), (-0.95f, 0.30f, 0.52f) }) { DrawLineEx(P(x0, y), P(x1, y), w5, c); DrawCircleV(P(x0, y), w5 / 2, c); DrawCircleV(P(x1, y), w5 / 2, c); }
+            foreach (int s in new[] { -1, 1 }) { DrawLineEx(P(0.92f, 0), P(0.56f, s * 0.34f), w5, c); DrawCircleV(P(0.56f, s * 0.34f), w5 / 2, c); } return;
+        }
+        if (kind == 3)
+        {
+            float w3 = MathF.Max(1.5f, r * 0.13f); Vector2 P(float a, float b) => o + new Vector2(a, b) * r; DrawRectangleRounded(new(P(-0.95f, -0.72f), new Vector2(1.9f, 0.40f) * r), 0.5f, 6, c); DrawRectangleRounded(new(P(-0.45f, -1.02f), new Vector2(0.85f, 0.42f) * r), 0.6f, 6, c);
+            foreach (int s in new[] { -1, 1 }) { for (int k = 0; k < 5; k++) DrawLineEx(P(s * 0.58f + (k % 2 == 0 ? -0.2f : 0.2f), -0.28f + k * 0.17f), P(s * 0.58f + (k % 2 == 0 ? 0.2f : -0.2f), -0.28f + (k + 1) * 0.17f), w3, c); DrawCircleV(P(s * 0.58f, 0.78f), 0.24f * r, c); } return;
+        }
+        if (kind == 2) { float w2 = MathF.Max(2, r * 0.30f); for (int k = 0; k < 2; k++) foreach (int s in new[] { -1, 1 }) { var tip = o + new Vector2(-0.02f + k * 0.72f, 0) * r; DrawLineEx(tip + new Vector2(-0.58f, s * 0.66f) * r, tip, w2, c); DrawCircleV(tip, w2 / 2, c); } return; }
+        float w = MathF.Max(1.5f, r * 0.13f); for (int k = 0; k < 6; k++) { float a = k * MathF.PI / 3 + MathF.PI / 2; Vector2 D(float t) => new(MathF.Cos(t), MathF.Sin(t)); DrawLineEx(o, o + D(a) * r, w, c); foreach (int s in new[] { -1, 1 }) { DrawLineEx(o + D(a) * r * 0.40f, o + D(a) * r * 0.40f + D(a + s * 0.9f) * r * 0.34f, w, c); DrawLineEx(o + D(a) * r * 0.68f, o + D(a) * r * 0.68f + D(a + s * 0.9f) * r * 0.24f, w, c); } }
+    }
+    /// <summary>The item slot. roll > 0 spins the icons, slowing down to land on the item.</summary>
+    /// <summary>A picked up box: white symbols roll past and the one you get settles in. No frame, like the symbols at the top left.</summary>
+    public static void Slot(float cx, float cy, float s, float roll, Item it, float got)
+    {
+        if (roll > 0)
+        {
+            float x = roll / Drive.RollTime, f = 17 * x * x; int k = (int)f; float fr = f - k;
+            for (int q = -1; q <= 1; q++) { float off = q - fr, a = Math.Clamp(1 - MathF.Abs(off) * 1.25f, 0, 1); if (a > 0) Icon((Item)((((int)it + k + q) % 10 + 10) % 10), cx, cy + off * s * 0.8f, s * (0.62f + 0.12f * a), a * 0.85f); }
+        }
+        else if (got is > 0 and < 1.8f) Icon(it, cx, cy, s * (0.74f + 0.16f * MathF.Exp(-9 * got)), Math.Clamp((1.8f - got) * 3, 0, 1));
+    }
+    public static void Place(int n, float x, float y, float z, int align = 0)
+    {
+        string a = n.ToString(), b = n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th"; var (hi, lo) = n switch { 1 => (new Color(255, 250, 150, 255), new Color(250, 168, 10, 255)), 2 => (new Color(255, 255, 255, 255), new Color(138, 158, 194, 255)), 3 => (new Color(255, 206, 150, 255), new Color(188, 92, 36, 255)), _ => (GoldHi, GoldLo) };
+        float w = FatW(a, z); if (align == 1) x -= (w + FatW(b, z * 0.45f)) / 2; Big(b, x + w * 0.93f, y + z * 0.2f, z * 0.45f, new(255, 255, 240, 255), new(255, 214, 120, 255), 0, 0.2f); Big(a, x, y, z, hi, lo, 0, 0.2f);
+    }
+    public static string Ord(int n) => n + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th");
+    public static string Clock(float t) => $"{(int)t / 60}:{t % 60:00.00}";
+    public static void TextField(ref string s, ref bool edit, float x, float y, float w, Func<char, bool> ok)
+    {
+        bool o = Over(x, y, w, 42); OverUi |= o; if (Clicked) edit = o; Skew(x, y, w, 42, Slate, 0.12f); Skew(x, y + 40, w, 2, edit ? Accent : Soft, 0); T(s + (edit && (int)(Time * 2) % 2 == 0 ? "|" : ""), x + 14, y + 10, 23, Paper); if (!edit) return;
+        for (int c; (c = GetCharPressed()) > 0;) if (ok((char)c) && s.Length < 14) s += (char)c; if ((IsKeyPressed(KeyboardKey.Backspace) || IsKeyPressedRepeat(KeyboardKey.Backspace)) && s.Length > 0) s = s[..^1]; if (IsKeyPressed(KeyboardKey.Enter)) edit = false;
+    }
+}

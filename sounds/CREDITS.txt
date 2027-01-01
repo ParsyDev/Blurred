@@ -1,0 +1,31 @@
+All sounds are CC0 (public domain). No credit is required; these are the sources.
+They were cut, layered and looped for Blurred.
+
+Engine            "Renault 19 underhood acceleration" by lovretta    https://freesound.org/people/lovretta/sounds/141240/
+Rocket, nitro     "Rocket launch"                                  https://opengameart.org/content/rocket-launch
+Explosions        "25 CC0 bang / firework SFX"                     https://opengameart.org/content/25-cc0-bang-firework-sfx
+Explosions, shield "Sci-Fi Sounds" by Kenney                       https://opengameart.org/content/sci-fi-sounds
+Menu, pickups     "Interface Sounds" by Kenney                     https://opengameart.org/content/interface-sounds
+Metal             "Metal Impact Sounds" by BMacZero                https://opengameart.org/content/metal-impact-sounds
+Glass, air, metal "100 CC0 SFX #2"                                 https://opengameart.org/content/100-cc0-sfx-2
+Tyres             "screeching tyres / tires" by johnnydekk         https://freesound.org/people/johnnydekk/sounds/614627/
+Siren             "police siren.wav" by vlammenos                  https://freesound.org/people/vlammenos/sounds/52906/
+Machine gun       "50 Cal MG" by qubodup (US Army recording)         https://freesound.org/people/qubodup/sounds/239138/
+Machine gun       "The Free Firearm Sound Library"                 https://opengameart.org/content/the-free-firearm-sound-library
+
+
+MUSIC (folder "music") - these two licences ask for credit, so keep this list with the game.
+
+elevchyt - "PS1-Era Inspired Jungle/Drum & Bass Music Pack"   Licence: CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+https://elevchyt.itch.io/ps1-era-inspired-jungledrum-bass-music-pack-free
+    Activez les plaisir, Jungle Jargon, Midnight Trial, Short Circuit, Sunset Relay
+
+mannikim - "singles & random stuff (vol. 1)"                  Licence: CC BY-SA 4.0   https://creativecommons.org/licenses/by-sa/4.0/
+https://mannikim.itch.io/singles-random-stuff-vol-1
+    you can come out now. the guests are gone / breaking free / eclipse / colorful / simple / first attempt at breakcore (gone wrong) /
+    leviathan / i made a song without hearing it / cat jam !!! / i was going for artcore but i made breakcore instead /
+    fight against the antihero you met 10 minutes ago / cursed song / i ran out of ideas for the title / ruby experiments
+
+The song files are unchanged apart from their file names. The game only adjusts their volume while playing.
+
+boost, nos, thrust, vent, wind, grind: made for this game from noise and sine waves, free to use.

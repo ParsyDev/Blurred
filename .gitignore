@@ -1,0 +1,6 @@
+src/bin/
+src/obj/
+src/packages/
+release/
+name.txt
+*.log
