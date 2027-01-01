@@ -190,7 +190,7 @@ static unsafe class Ui
     }
     public static void UltSign(int kind, float cx, float cy, float r, Color c) => Sign(kind, new Vector2(cx, cy) * U, r * U, c);
     /// <summary>The white item symbols, drawn once at start-up.</summary>
-    public static readonly Texture2D[] Icons = new Texture2D[10];
+    public static readonly Texture2D[] Icons = new Texture2D[12];
     public static void Icon(Item it, float cx, float cy, float s, float fade = 1)
     {
         var t = Icons[(int)it]; if (t.Id == 0) return; float w = s * 1.1f * U; DrawTexturePro(t, new(0, 0, t.Width, t.Height), new(cx * U - w / 2, cy * U - w / 2, w, w), default, 0, new Color((byte)255, (byte)255, (byte)255, (byte)(255 * fade)));
@@ -243,7 +243,7 @@ static unsafe class Ui
         if (roll > 0)
         {
             float x = roll / Drive.RollTime, f = 17 * x * x; int k = (int)f; float fr = f - k;
-            for (int q = -1; q <= 1; q++) { float off = q - fr, a = Math.Clamp(1 - MathF.Abs(off) * 1.25f, 0, 1); if (a > 0) Icon((Item)((((int)it + k + q) % 10 + 10) % 10), cx, cy + off * s * 0.8f, s * (0.62f + 0.12f * a), a * 0.85f); }
+            for (int q = -1; q <= 1; q++) { float off = q - fr, a = Math.Clamp(1 - MathF.Abs(off) * 1.25f, 0, 1); if (a > 0) Icon((Item)((((int)it + k + q) % 12 + 12) % 12), cx, cy + off * s * 0.8f, s * (0.62f + 0.12f * a), a * 0.85f); }
         }
         else if (got is > 0 and < 1.8f) Icon(it, cx, cy, s * (0.74f + 0.16f * MathF.Exp(-9 * got)), Math.Clamp((1.8f - got) * 3, 0, 1));
     }

@@ -1,10 +1,10 @@
 using System.Numerics;
 namespace Blurred;
 
-[Flags] public enum Btn : ushort { None = 0, Drift = 1, Fire = 2, Mine = 4, Nitro = 8, Rocket = 16, Shield = 32, Ult = 64, Fix = 128, Strip = 256, Oil = 512, Hop = 1024 }
+[Flags] public enum Btn : ushort { None = 0, Drift = 1, Fire = 2, Mine = 4, Nitro = 8, Rocket = 16, Shield = 32, Ult = 64, Fix = 128, Strip = 256, Oil = 512, Hop = 1024, Wave = 2048 }
 public enum Phase : byte { Lobby, Countdown, Racing, Results }
-public enum Ev : byte { Shot, Hit, Boom, Wreck, MineDrop, Pickup, Beep, Go, Lap, Finish, Launch, Ram, Dome, Block, Pop, Ult, Flat, Fixed, Strip, Clang, Oil, Metal, Jump, Land, Crash, Hop, Grind, Hook, Fuel }
-public enum Item : byte { Turret, Mines, Nitro, Repair, Rockets, Shield, Spikes, Blades, Oil, Metal }
+public enum Ev : byte { Shot, Hit, Boom, Wreck, MineDrop, Pickup, Beep, Go, Lap, Finish, Launch, Ram, Dome, Block, Pop, Ult, Flat, Fixed, Strip, Clang, Oil, Metal, Jump, Land, Crash, Hop, Grind, Hook, Fuel, Wave, Big }
+public enum Item : byte { Turret, Mines, Nitro, Repair, Rockets, Shield, Spikes, Blades, Oil, Metal, Wave, Big }
 
 public struct CInput { public sbyte Throttle, Steer; public ushort Aim; public Btn B; }
 /// <summary>Every car has its own ultimate. A new car gets a line here and its effect in World.Ultimate.</summary>
@@ -41,7 +41,7 @@ public struct Mine { public ushort Id; public Vector2 Pos; public byte Owner; pu
 public struct Car
 {
     public Vector2 Pos, Vel;
-    public float Yaw, YawRate, Steer, Boost, Charge, Nitro, Spin, FireCd, Safe, Hp, Roll, Ult, UltT, Slip, Fix, Blades, Metal, Air, Vy, Lean; /* height above the road while flying, 0 on the ground; speed up or down; roll */ public byte Kind, Flat, Strips, Oils; // Flat: one bit per tyre, front left, front right, rear left, rear right
+    public float Yaw, YawRate, Steer, Boost, Charge, Nitro, Spin, FireCd, Safe, Hp, Roll, Ult, UltT, Slip, Fix, Blades, Metal, Air, Vy, Lean; /* height above the road while flying, 0 on the ground; speed up or down; roll */ public byte Kind, Flat, Strips, Oils, Waves; // Flat: one bit per tyre, front left, front right, rear left, rear right
     public ushort Aim; public float Crash; /* how hard it hit a wall in this step, in metres a second straight into it */
     public byte Ammo, Mines, Rockets, Shields; public Item RollItem;
     public Btn Prev;
@@ -52,6 +52,10 @@ public struct Car
     public float Heat; /* of the underbody while grinding, at 1 the car has to come down */ public float Grind, Bal; /* seconds on the guard rail, 0 when not on one; balance there, -1 left to 1 right */ public float Mag; /* rounds in the small front guns */
     public byte Hook; public Vector2 HookAt, HookVel; // grappling hook: 0 none, 1 flying, 2 holding on and pulling
     public readonly float Bonus => FlowBonus + DraftBonus + GrindBonus; public readonly float FlowBonus => 0.15f * Flow; public readonly float DraftBonus => (Kind == CarKind.Race && UltT > 0 ? 0.62f : Kind == CarKind.Bike ? 0.38f : 0.21f) * Draft; public readonly float GrindBonus => Grind > 0 ? 0.42f * (1 - MathF.Exp(-Grind / 2.2f)) : 0;
+    /// <summary>The shockwave item: a short hop that ends in a slam.</summary>
+    public bool Stomp;
+    /// <summary>Seconds left of being twice the size, and how far it has grown, 0 to 1 with a springy start.</summary>
+    public float Big; public readonly float Grown { get { if (Big <= 0) return 0; float t = Drive.BigTime - Big; return MathF.Max(0, (1 - MathF.Exp(-8 * t) * MathF.Cos(11 * t)) * Math.Clamp(Big / 0.35f, 0, 1)); } } public readonly float Size => 1 + Grown;
     public bool Hop; // a small jump of its own, not the flight off a wall
     public bool Alive, Drifting, Boosting, Dry; // Dry: the nitro ran out while its key was held
     public readonly Vector2 Fwd => new(MathF.Cos(Yaw), MathF.Sin(Yaw));
@@ -69,8 +73,8 @@ public struct Car
 /// <summary>Driving model. Runs identically on host and clients so your own car never waits for the network.</summary>
 public static class Drive
 {
-    public const float MetalTime = 6.5f, Dt = 1f / 60f, TopSpeed = 53f, BoostSpeed = 76f, MaxNitro = 7f, RollTime = 1.35f;
-    [Flags] public enum Out { None = 0, Shot = 1, Mine = 2, Wall = 4, Shield = 8, Rocket = 16, Ult = 32, Fixed = 64, Strip = 128, Oil = 256, Metal = 512, Jump = 1024, Land = 2048, Round = 4096, Hop = 8192, Grind = 16384, Guns = 32768 }
+    public const float MetalTime = 6.5f, BigTime = 7, Dt = 1f / 60f, TopSpeed = 53f, BoostSpeed = 76f, MaxNitro = 7f, RollTime = 1.35f;
+    [Flags] public enum Out { None = 0, Shot = 1, Mine = 2, Wall = 4, Shield = 8, Rocket = 16, Ult = 32, Fixed = 64, Strip = 128, Oil = 256, Metal = 512, Jump = 1024, Land = 2048, Round = 4096, Hop = 8192, Grind = 16384, Guns = 32768, Fell = 65536, Wave = 131072, Big = 262144 }
     public static Vector2 Dir(ushort aim) { float a = aim / 65536f * MathF.Tau; return new(MathF.Cos(a), MathF.Sin(a)); }
     public static ushort Aim(float angle) { float a = angle / MathF.Tau; return (ushort)((a - MathF.Floor(a)) * 65535f); }
 
@@ -88,6 +92,8 @@ public static class Drive
             case Item.Oil: c.Oils = 1; break;
             case Item.Metal: c.Metal = MetalTime; c.Flat = 0; c.Fix = 0; c.Spin = 0; c.Slip = 0; break;
             case Item.Spikes: c.Strips = 1; break;
+            case Item.Wave: c.Waves = 1; break;
+            case Item.Big: c.Big = BigTime; break;
         }
     }
 
@@ -101,7 +107,7 @@ public static class Drive
     /// <summary>One tick of moving: along the road, up walls, over the ceiling and through the air.</summary>
     public static void Move(ref Car c, ref Out o)
     {
-        const float dt = Dt; var b = Track.Cur; if (c.Grind > 0) { Slide(ref c, ref o); return; } if (c.Hop) { Leap(ref c, ref o); return; } if (c.Air > 0) { Fly(ref c, ref o); return; } var from = c.Pos; if (!b.HasWalls) { c.Pos += c.Vel * dt; return; }
+        const float dt = Dt; var b = Track.Cur; if (c.Grind > 0) { Slide(ref c, ref o); return; } if (c.Hop) { Leap(ref c, ref o); return; } if (c.Air > 0) { Fly(ref c, ref o); return; } if (b.Steep && Crest(ref c)) { Fly(ref c, ref o); return; } var from = c.Pos; if (!b.HasWalls) { c.Pos += c.Vel * dt; return; } if (b.HasHole) Ledge(ref c, ref o); if (c.Air > 0) return; from = c.Pos;
         int k0 = b.Nearest(from); float lat0 = Vector2.Dot(from - b.P[k0], b.N[k0]); int s = lat0 > 0 ? 1 : 0, sg = s * 2 - 1, n = b.P.Length; bool wall = b.Wide[k0, s] > 0;
         if (wall && MathF.Abs(lat0) > b.Def.Half - 1)
         {   // Look ahead along the rim and bend the path so that it runs alongside, long before touching it. Speed stays.
@@ -113,28 +119,54 @@ public static class Drive
         int k = b.Nearest(c.Pos); float over = MathF.Abs(Vector2.Dot(c.Pos - b.P[k], b.N[k])) - b.Def.Half; bool end = b.Wide[k, s] <= 0 && over > -1.2f && (b.Cut[k0, s] || b.Cut[(k0 + 1) % n, s] || b.Tube[k0]);
         if (end || !b.Tube[k] && b.Open(k, s) && over > b.Wide[k, s] || b.Tilt(k, (over + b.Def.Half) * sg) > 1.9f && c.Vel.Length() < 15) Leave(ref c, from, ref o);
     }
+    /// <summary>Over the top of a steep hill a fast car leaves the ground: the road falls away quicker than the car does.</summary>
+    static bool Crest(ref Car c)
+    {
+        var b = Track.Cur; int k = b.Nearest(c.Pos), n = b.P.Length; float vt = Vector2.Dot(c.Vel, b.T[k]); if (vt < 30 || c.Spin > 0 || b.Tube[k] || b.Broken(k) || b.Broken((k + 20) % n) || MathF.Abs(Vector2.Dot(c.Pos - b.P[k], b.N[k])) > b.Def.Half) return false;
+        float bow = (b.Slope[(k + 4) % n] - b.Slope[k]) / (4 * b.Step) * vt * vt; if (bow > -1.2f * Gravity) return false; c.Air = 0.03f; c.Vy = vt * b.Slope[k] + 0.6f; c.Lean = 0; return true;
+    }
+    /// <summary>Where the road has broken away: the barrier leads up to the wall without costing speed, and a car at speed is held there. Too slow, and it drops.</summary>
+    static void Ledge(ref Car c, ref Out o)
+    {
+        const float dt = Dt; var b = Track.Cur; int k = b.Nearest(c.Pos), n = b.P.Length; if (!b.Broken(k)) return; int sg = b.HoleSg[k]; float e = b.Hole[k], r = (b.Hole[(k + 1) % n] - e) / b.Step, u = Vector2.Dot(c.Pos - b.P[k], b.N[k]) * sg, sp = c.Vel.Length(); if (MathF.Abs(r) > 2) r = 0; bool lead = e < b.Def.Half + Baked.Foot - 0.05f;
+        float vt = Vector2.Dot(c.Vel, b.T[k]), vu = Vector2.Dot(c.Vel, b.N[k]) * sg, gap = u - e - (lead ? 1.3f : 1.6f), least = r * vt - gap * 5;
+        if (vu < least && (lead || sp > 20 && c.Spin <= 0))
+        {
+            float to = vu + (least - vu) * (1 - MathF.Exp(-(lead ? 16 : 5) * dt)); to = MathF.Min(to, 0.8f * sp); float along = MathF.Sqrt(MathF.Max(0, sp * sp - to * to)) * (vt < 0 ? -1 : 1); var v = b.T[k] * along + b.N[k] * (to * sg); if (sp > 6) { float a = Track.Wrap(MathF.Atan2(v.Y, v.X) - MathF.Atan2(c.Vel.Y, c.Vel.X)); c.Yaw = Track.Wrap(c.Yaw + a * 0.9f); } c.Vel = v;
+        }
+        if (lead && gap < 0) { c.Pos -= b.N[k] * (sg * gap * (1 - MathF.Exp(-20 * dt))); return; } if (u >= e) return;
+        var f = b.Fold(c.Pos); float y = f.Pos.Y; c.Pos = new Vector2(f.Pos.X, f.Pos.Z) - b.N[k] * (sg * 1.5f); if (!b.Gone(c.Pos)) c.Pos = b.P[k] + b.N[k] * (sg * (e - 0.5f)); c.Vel -= b.N[k] * (sg * 3); c.Air = MathF.Max(1, y - b.Level(c.Pos)); c.Vy = 0; c.Lean = MathF.Atan2(Vector3.Dot(f.Up, new(-MathF.Sin(c.Yaw), 0, MathF.Cos(c.Yaw))), f.Up.Y); o |= Out.Jump;
+    }
+    /// <summary>Down the precipice.</summary>
+    static void Plunge(ref Car c, ref Out o)
+    {
+        const float dt = Dt; var b = Track.Cur; var was = c.Pos; float before = b.Under(was); c.Pos += c.Vel * dt; if (!b.Gone(c.Pos)) { if (c.Air > Baked.Pit - 0.3f) { c.Air = MathF.Max(0.05f, c.Air - Baked.Pit); return; } c.Pos = was; c.Vel *= 0.92f; }
+        c.Air += c.Vy * dt - Math.Clamp(b.Under(c.Pos) - before, -1, 1); c.Vy -= Gravity * dt; c.Lean += MathF.Sign(c.Lean == 0 ? 1 : c.Lean) * 1.1f * dt; c.Hop = false; if (c.Air <= 0.05f) { c.Air = 0.05f; c.Vy = 0; c.Vel *= 0.8f; o |= Out.Fell; }
+    }
     /// <summary>The surface ends here: carry on through the air with the same speed.</summary>
     static void Leave(ref Car c, Vector2 from, ref Out o)
     {
         var f = Track.Cur.Fold(from); Vector3 v = f.Dir(c.Vel), nose = f.Dir(c.Fwd), mid = f.Pos + f.Up * 0.7f; float sp = c.Vel.Length(); var flat = new Vector2(v.X, v.Z); if (flat.Length() > 1) flat *= sp / flat.Length();
-        c.Pos = new(mid.X, mid.Z); c.Air = MathF.Max(0.06f, mid.Y - 0.7f - Track.Cur.Level(c.Pos)); c.Vy = Math.Clamp(v.Y, -8, 8) + (c.Air < 5 ? 3 : 0); c.Vel = flat; { int k = Track.Nearest(c.Pos); float off = MathF.Abs(Vector2.Dot(c.Pos - Track.P[k], Track.N[k])) - Track.Half + 3, t = off / 15; if (t > 0.1f) c.Vy = MathF.Max(c.Vy, Gravity * t / 2 - c.Air / t); } /* long enough in the air to get back over the road */ if (nose.X * nose.X + nose.Z * nose.Z > 0.04f) c.Yaw = MathF.Atan2(nose.Z, nose.X);
+        c.Pos = new(mid.X, mid.Z); c.Air = MathF.Max(0.06f, mid.Y - 0.7f - Track.Cur.Level(c.Pos)); c.Vy = Math.Clamp(v.Y, -8, 6); { int k = Track.Nearest(c.Pos); float need = (MathF.Abs(Vector2.Dot(c.Pos - Track.P[k], Track.N[k])) - Track.Half + 1.5f) / 15 + 0.09f; if (need > 0.09f) c.Vy = MathF.Max(c.Vy, -c.Air / need); } c.Vel = flat; // it simply falls from here, nothing pushes it up
+         if (nose.X * nose.X + nose.Z * nose.Z > 0.04f) c.Yaw = MathF.Atan2(nose.Z, nose.X);
         var r = new Vector3(-MathF.Sin(c.Yaw), 0, MathF.Cos(c.Yaw)); c.Lean = MathF.Atan2(Vector3.Dot(f.Up, r), f.Up.Y); c.YawRate *= 0.3f; o |= Out.Jump;
     }
     public const float RailY = 0.86f, HopSpeed = 6.7f;
     /// <summary>Is there an ordinary crash barrier here to grind on?</summary>
-    public static bool Railed(int k, int s) { var b = Track.Cur; int j = (k + 1) % b.P.Length; return b.Wide[k, s] <= 0 && b.Wide[j, s] <= 0 && !b.Mall[k] && !b.Mall[j] && !b.Tube[k] && !b.Tube[j]; }
+    public static bool Railed(int k, int s) { var b = Track.Cur; int j = (k + 1) % b.P.Length; return !b.Broken(k) && !b.Broken(j) && b.Wide[k, s] <= 0 && b.Wide[j, s] <= 0 && !b.Mall[k] && !b.Mall[j] && !b.Tube[k] && !b.Tube[j]; }
     /// <summary>A light hop: straight on through the air, never over the barrier. Close to one the car comes down on top of it and grinds.</summary>
     static void Leap(ref Car c, ref Out o)
     {
-        const float dt = Dt; var b = Track.Cur; float before = b.Level(c.Pos); c.Pos += c.Vel * dt; int k = b.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]), off = MathF.Abs(lat); int s = lat > 0 ? 1 : 0, sg = s * 2 - 1; float vo = Vector2.Dot(c.Vel, b.N[k]) * sg, lim = b.Def.Half - 1.25f;
-        c.Air += c.Vy * dt - Math.Clamp(b.Level(c.Pos) - before, -1, 1); c.Vy -= Gravity * dt; c.Lean *= MathF.Exp(-9 * dt);
-        if (c.Air > 0.35f && off > b.Def.Half - 2.9f && vo > -1.5f && c.Spin <= 0 && Vector2.Dot(c.Vel, b.T[k]) > 15 && c.Heat < 0.6f && Railed(k, s)) { c.Hop = false; c.Grind = dt; c.Bal = 0; c.Vy = 0; o |= Out.Grind; return; }
-        if (!b.Tube[k])
+        const float dt = Dt; var b = Track.Cur; if (b.Gone(c.Pos)) { Plunge(ref c, ref o); return; } float before = b.Level(c.Pos); c.Pos += c.Vel * dt; if (!b.Broken(b.Nearest(c.Pos)) && b.Gone(c.Pos)) { c.Air += Baked.Pit; return; } int k = b.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]), off = MathF.Abs(lat); int s = lat > 0 ? 1 : 0, sg = s * 2 - 1; float vo = Vector2.Dot(c.Vel, b.N[k]) * sg, lim = b.Def.Half - 1.25f;
+        c.Air += c.Vy * dt - Math.Clamp(b.Level(c.Pos) - before, -1, 1); c.Vy -= (c.Stomp && c.Vy < 0 ? 3.2f : 1) * Gravity * dt; c.Lean *= MathF.Exp(-9 * dt);
+        if (c.Air > 0.35f && off > b.Def.Half - 2.9f && vo > -1.5f && c.Spin <= 0 && Vector2.Dot(c.Vel, b.T[k]) > 15 && c.Heat < 0.6f && !c.Stomp && Railed(k, s)) { c.Hop = false; c.Grind = dt; c.Bal = 0; c.Vy = 0; o |= Out.Grind; return; }
+        if (b.Broken(k)) { int hs = b.HoleSg[k]; float gap = lat * hs - b.Hole[k] - 1.3f, vu = Vector2.Dot(c.Vel, b.N[k]) * hs; if (gap < 0) { c.Pos -= b.N[k] * (hs * gap * (1 - MathF.Exp(-20 * dt))); if (b.Gone(c.Pos)) c.Pos = b.P[k] + b.N[k] * (hs * (b.Hole[k] + 0.3f)) + b.T[k] * Vector2.Dot(c.Pos - b.P[k], b.T[k]); if (vu < 12) c.Vel += b.N[k] * (hs * (12 - vu) * (1 - MathF.Exp(-16 * dt))); } }
+        else if (!b.Tube[k])
         {   // Towards the barrier the path bends smoothly alongside it, so a long hop in a corner does not end in a hard stop.
-            if (off > lim) c.Pos -= b.N[k] * (sg * (off - lim)); float most = MathF.Max(0, lim - off) * 4;
+            if (off > lim) c.Pos -= b.N[k] * (sg * (off - lim) * (1 - MathF.Exp(-12 * dt))); float most = MathF.Max(0, lim - off) * 4;
             if (vo > most) { float sp = c.Vel.Length(), cut = vo - most; var v = c.Vel - b.N[k] * (sg * cut); float l = v.Length(); if (l > 1) { v *= MathF.Max(1, sp * (1 - 0.5f * cut / sp) / l); c.Yaw = Track.Wrap(c.Yaw + Track.Wrap(MathF.Atan2(v.Y, v.X) - MathF.Atan2(c.Vel.Y, c.Vel.X)) * 0.9f); } c.Vel = v; }
         }
-        if (c.Air <= 0) { c.Air = c.Vy = c.Lean = 0; c.Hop = false; }
+        if (c.Air <= 0) { c.Air = c.Vy = c.Lean = 0; c.Hop = false; if (c.Stomp) { c.Stomp = false; o |= Out.Wave; } }
     }
     /// <summary>Along the top of the barrier. It gets faster the longer it lasts, and harder to keep the balance. Steering against the tilt keeps the car up there.</summary>
     static void Slide(ref Car c, ref Out o)
@@ -142,7 +174,7 @@ public static class Drive
         const float dt = Dt; var b = Track.Cur; int k = b.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]); int s = lat > 0 ? 1 : 0, sg = s * 2 - 1; float vt = Vector2.Dot(c.Vel, b.T[k]);
         if (vt < 11 || c.Spin > 0 || MathF.Abs(c.Bal) >= 1 || c.Heat >= 1 || !Railed(k, s)) { Off(ref c, k, sg, 3.2f); return; }
         c.Grind += dt; c.Heat = MathF.Min(1, c.Heat + dt / 4.5f); c.Bal += (c.Bal * (0.5f + 0.22f * MathF.Min(8, c.Grind)) + 0.34f * MathF.Sin(c.Grind * 2.1f + k * 0.01f) + c.Steer * 2.3f - b.Bend[k] * vt * vt * 0.009f) * MathF.Min(1, c.Grind * 2) * dt;
-        c.Pos += b.T[k] * (vt * dt); k = b.Nearest(c.Pos); lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]); float ease = 1 - MathF.Exp(-15 * dt); c.Pos += b.N[k] * ((sg * (b.Def.Half + 0.17f) - lat) * ease); c.Air += (RailY - c.Air) * ease; c.Vy = 0; c.Vel = b.T[k] * vt;
+        c.Pos += b.T[k] * (vt * dt); k = b.Nearest(c.Pos); lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]); float ease = 1 - MathF.Exp(-15 * MathF.Min(1, c.Grind / 0.22f) * dt); /* drawn onto the rail softly, not snapped */ c.Pos += b.N[k] * ((sg * (b.Def.Half + 0.17f) - lat) * ease); c.Air += (RailY - c.Air) * ease; c.Vy = 0; c.Vel = b.T[k] * vt;
         c.Yaw = Track.Wrap(c.Yaw + Track.Wrap(MathF.Atan2(b.T[k].Y, b.T[k].X) + c.Bal * 0.16f - c.Yaw) * (1 - MathF.Exp(-11 * dt))); c.YawRate *= MathF.Exp(-12 * dt); c.Lean += (c.Bal * 0.30f - c.Lean) * ease;
     }
     /// <summary>Down from the barrier, back towards the road. The speed stays for a while.</summary>
@@ -150,11 +182,16 @@ public static class Drive
     /// <summary>A flight follows the road and comes down on it, so a jump never ends behind the barrier.</summary>
     static void Fly(ref Car c, ref Out o)
     {
-        const float dt = Dt; var b = Track.Cur; int k = b.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]), vt = Vector2.Dot(c.Vel, b.T[k]), left = MathF.Max(0.05f, (c.Vy + MathF.Sqrt(c.Vy * c.Vy + 2 * Gravity * c.Air)) / Gravity), before = b.Level(c.Pos);
-        Turn(ref c, b.Bend[k] * vt * dt / Math.Clamp(1 - lat * b.Bend[k], 0.4f, 3)); float sg = MathF.Sign(lat), vo = Vector2.Dot(c.Vel, b.N[k]) * sg, max = MathF.Max(-22, (b.Def.Half - 3 - MathF.Abs(lat)) / left * 1.25f), sp = c.Vel.Length();
-        if (vo > max) { c.Vel += b.N[k] * (sg * (max - vo) * (1 - MathF.Exp(-MathF.Max(9, 5 / left) * dt))); if (c.Vel.Length() > 1) c.Vel *= sp / c.Vel.Length(); }
+        const float dt = Dt; var b = Track.Cur; if (b.Gone(c.Pos)) { Plunge(ref c, ref o); return; } int k = b.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - b.P[k], b.N[k]), vt = Vector2.Dot(c.Vel, b.T[k]), left = MathF.Max(0.05f, (c.Vy + MathF.Sqrt(c.Vy * c.Vy + 2 * Gravity * c.Air)) / Gravity), before = b.Level(c.Pos), away = MathF.Abs(lat) - b.Def.Half + 1.5f, need = away > 0 ? away / 15 + 0.09f : 0, pull = Gravity;
+        if (need > left) { if (c.Vy * need < -c.Air) c.Vy = -c.Air / need; pull = Math.Clamp(2 * (c.Air + c.Vy * need) / (need * need), 0, Gravity); left = need; } // still beside the road: it falls a little slower, so that it comes down on the road and not behind the barrier
+        Turn(ref c, b.Bend[k] * vt * dt / Math.Clamp(1 - lat * b.Bend[k], 0.4f, 3)); float sg = MathF.Sign(lat), vo = Vector2.Dot(c.Vel, b.N[k]) * sg, max = MathF.Max(-24, (b.Def.Half - 3 - MathF.Abs(lat)) / left * 1.25f), sp = c.Vel.Length();
+        if (vo > max) { c.Vel += b.N[k] * (sg * (max - vo) * (1 - MathF.Exp(-MathF.Max(14, 5 / left) * dt))); if (c.Vel.Length() > 1) c.Vel *= sp / c.Vel.Length(); }
         float da = Track.Wrap(MathF.Atan2(b.T[k].Y, b.T[k].X) - c.Yaw); if (MathF.Abs(da) < 1.6f) c.Yaw = Track.Wrap(c.Yaw + da * (1 - MathF.Exp(-2.2f * dt)));
-        c.Pos += c.Vel * dt; c.Air += c.Vy * dt - Math.Clamp(b.Level(c.Pos) - before, -1, 1); c.Vy -= Gravity * dt; c.Lean -= c.Lean * MathF.Min(1, dt * 2.4f / left);
+        c.Pos += c.Vel * dt; if (b.Gone(c.Pos)) { c.Air += Baked.Pit; return; } c.Air += c.Vy * dt - Math.Clamp(b.Level(c.Pos) - before, -1, 1); c.Vy -= pull * dt; c.Lean -= c.Lean * MathF.Min(1, dt * 2.4f / left);
+        { int z = b.Nearest(c.Pos); float l2 = Vector2.Dot(c.Pos - b.P[z], b.N[z]), x = MathF.Abs(l2) - b.Def.Half; if (b.Tube[z] && x > 0)
+            {   // into the round side of a tunnel: it touches down right there
+                float a = MathF.Asin(MathF.Min(0.98f, x / Baked.TubeR)), y = Baked.TubeR * (1 - MathF.Cos(a)); if (c.Air <= y + 0.05f) { c.Pos += b.N[z] * (MathF.Sign(l2) * (b.Def.Half + Baked.TubeR * a / b.Squash[z]) - l2); c.Air = c.Vy = c.Lean = 0; o |= Out.Land; return; }
+            } }
         if (c.Air <= 0.05f && MathF.Abs(Vector2.Dot(c.Pos - b.P[b.Nearest(c.Pos)], b.N[b.Nearest(c.Pos)])) > b.Def.Half - 1.3f) { c.Air = 0.05f; c.Vy = 0; } // not over the road yet: glide the last bit in
         if (c.Air <= 0) { c.Air = c.Vy = c.Lean = 0; c.Nitro = MathF.Min(MaxNitro, c.Nitro + 0.8f); o |= Out.Land; }
     }
@@ -178,11 +215,11 @@ public static class Drive
         {   // oil throws the nose round and takes the grip for a good while
             if (q.Oil && c.Slip < 0.5f) { c.YawRate += (c.Steer == 0 ? ((int)q.Id & 1) * 2 - 1 : MathF.Sign(c.Steer)) * 3.4f; c.Boost = 0; c.Flow = 0; } c.Slip = MathF.Max(c.Slip, q.Oil ? Ice.OilSlip : 0.45f);
         }
-        bool slip = c.Slip > 0 && !spin;
+        bool slip = c.Slip > 0 && !spin, glaze = Track.Cur.HasIce && !spin && !slip && c.Metal <= 0 && c.Air <= 0 && Track.Cur.Icy[Track.Nearest(c.Pos)]; // glaze: bare ice on the road
         // Burst tyres: less speed and grip, and the car pulls towards the flat side until they are mended.
         if (c.Flat == 0) c.Fix = 0; else { c.Fix = MathF.Max(0, c.Fix - 0.25f * dt); if ((pressed & Btn.Fix) != 0 && (c.Fix += c.Kind == CarKind.Race ? 1 : FixPress) >= 1) { c.Fix = 0; c.Flat &= (byte)(c.Flat - 1); o |= Out.Fixed; } }
         int flats = BitOperations.PopCount(c.Flat), pull = BitOperations.PopCount((uint)(c.Flat & 10)) - BitOperations.PopCount((uint)(c.Flat & 5)); if (c.Kind == CarKind.Bike) pull = 0; // its two wheels run in one line
-        c.Metal = MathF.Max(0, c.Metal - dt); if (c.Roll > 0 && (c.Roll -= dt) <= 0) { c.Roll = 0; Give(ref c); if (c.RollItem == Item.Metal) o |= Out.Metal; }
+        c.Metal = MathF.Max(0, c.Metal - dt); c.Big = MathF.Max(0, c.Big - dt); if (c.Roll > 0 && (c.Roll -= dt) <= 0) { c.Roll = 0; Give(ref c); if (c.RollItem == Item.Metal) o |= Out.Metal; else if (c.RollItem == Item.Big) o |= Out.Big; }
 
         float want = Math.Clamp(i.Steer / 127f, -1, 1), rate = MathF.Abs(want) < MathF.Abs(c.Steer) || want * c.Steer < 0 ? 11.5f : (i.B & Btn.Drift) != 0 ? 3.8f : 7.2f; // a slide builds up gently
         c.Steer += Math.Clamp(want - c.Steer, -rate * dt, rate * dt);
@@ -197,8 +234,8 @@ public static class Drive
         else if (!fire && nitro && (c.Nitro = MathF.Max(0, c.Nitro - dt)) <= 0) c.Dry = true;
         c.Boosting = (nitro || c.Boost > 0) && !spin;
         bool push = c.Boosting && !nitro, slide = (i.B & Btn.Drift) != 0 && f > 13 && !spin; // boost pads: softer than nitro
-        float top = nitro && !spin ? BoostSpeed : push ? 69f : TopSpeed; top *= (1 - 0.08f * flats) * (c.Metal > 0 ? 1.14f : kind.Speed) * (1 + c.Bonus - (nitro ? 0.5f * c.DraftBonus : 0)); // nitro and slipstream add up, but not fully
-        if (c.Boosting) thr = 1; else if (slide && thr > 0) thr *= 0.55f; if (slip && thr < 0) thr *= 0.3f; // ice never slows a car down, it only takes the grip (and most of the brakes)
+        float top = nitro && !spin ? BoostSpeed : push ? 69f : TopSpeed; top *= (1 - 0.08f * flats) * (c.Metal > 0 ? 1.14f : kind.Speed) * (c.Big > 0 ? 1.12f : 1) * (1 + c.Bonus - (nitro ? 0.5f * c.DraftBonus : 0)); // nitro and slipstream add up, but not fully
+        if (c.Boosting) thr = 1; else if (slide && thr > 0) thr *= 0.55f; if (slip && thr < 0) thr *= 0.3f; if (glaze && thr < 0) thr *= 0.45f; // ice never slows a car down, it only takes the grip (and most of the brakes)
         if (c.Grind <= 0) c.Heat = MathF.Max(0, c.Heat - dt / 3.5f); if (f > top && thr >= 0) { float ease = thr <= 0 || flats > 0 ? 1.3f : 0.5f - 0.28f * MathF.Min(1, c.Flow); if (slide || c.Heat is > 0.1f and < 0.9f) ease = MathF.Min(ease, 0.5f); f += (top - f) * ease * dt; } // on the gas, speed won by any boost runs out slowly; lifting or braking sheds it
         else if (thr > 0) f += (f < 0 ? 45f : (push ? 58f : c.Boosting ? 62f : 33f * (c.Grind > 0 ? 3 : 1) * kind.Accel * (1 + (c.Kind == CarKind.Race && c.UltT > 0 ? 4f : c.Kind == CarKind.Bike ? 2.9f : 1.6f) * c.Draft)) * (1 - f * f / (top * top))) * thr * dt;
         else if (thr < 0) f = f > 0.5f ? f + 44f * thr * dt : MathF.Max(-14f, f + 18f * thr * dt);
@@ -212,7 +249,7 @@ public static class Drive
         c.Drifting = drift;
 
         // Tyres: bleed off sideways speed, feeding most of it back into forward speed so corners keep flow.
-        float s2 = s * MathF.Exp(-(spin ? 1.2f : slip ? 0.5f : drift ? 2.3f : push ? 10.5f : 10f - 4.5f * Math.Clamp((MathF.Abs(s) - 3) / 6, 0, 1)) * (1 - 0.16f * flats) * dt);
+        float s2 = s * MathF.Exp(-(spin ? 1.2f : slip ? 0.5f : glaze ? drift ? 1.1f : 1.5f : drift ? 2.3f : push ? 10.5f : 10f - 4.5f * Math.Clamp((MathF.Abs(s) - 3) / 6, 0, 1)) * (1 - 0.16f * flats) * dt);
         float keep = i.Throttle > 0 && !spin ? 1 : 0.5f; // on the gas a slide keeps its speed all the way through and out of the corner
         f = (f < 0 ? -1 : 1) * MathF.Sqrt(f * f + keep * (s * s - s2 * s2));
         float before = c.Vel.Length(); c.Vel = fwd * f + right * s2;
@@ -223,8 +260,8 @@ public static class Drive
         if (slip) { float now = c.Vel.Length(), cap = MathF.Max(before, top); if (now > cap) c.Vel *= cap / now; if (i.Throttle > 0 && now < before && before <= top && now > 1) c.Vel *= before / now; }
 
         float af = MathF.Abs(f);
-        float turn = 2.6f * kind.Turn * MathF.Min(1, af / 9f) * (1 - 0.40f * Math.Clamp((af - 12) / 40f, 0, 1)) * (slip ? 1.7f : drift ? 1.12f : push ? 1.2f : 1) * (1 - 0.07f * flats) * (f < 0 ? -1 : 1) * (c.Grind > 0 ? 0 : c.Hop ? 0.8f : c.Air > 0 ? 0.45f : 1);
-        c.YawRate += ((spin ? 0 : c.Steer * turn + pull * 0.24f * Math.Clamp(f / 20, 0, 1)) - c.YawRate) * (1 - MathF.Exp(-(slip ? 5f : drift ? 4.8f : 12.5f) * dt)); // on ice the nose swings round easily while the car keeps sliding straight on
+        float turn = 2.6f * kind.Turn * MathF.Min(1, af / 9f) * (1 - 0.40f * Math.Clamp((af - 12) / 40f, 0, 1)) * (slip ? 1.7f : glaze ? 1.3f : drift ? 1.12f : push ? 1.2f : 1) * (1 - 0.07f * flats) * (f < 0 ? -1 : 1) * (c.Grind > 0 ? 0 : c.Hop ? 0.8f : c.Air > 0 ? 0.45f : 1);
+        c.YawRate += ((spin ? 0 : c.Steer * turn + pull * 0.24f * Math.Clamp(f / 20, 0, 1)) - c.YawRate) * (1 - MathF.Exp(-(slip ? 5f : glaze ? 6.5f : drift ? 4.8f : 12.5f) * dt)); // on ice the nose swings round easily while the car keeps sliding straight on
         c.Yaw = Track.Wrap(c.Yaw + c.YawRate * dt);
         if (c.Boosting && f > 12 && !slip && c.Air <= 0)
         {   // Boosts pull you along the road and away from walls, so a boost never fires you into one.
@@ -241,6 +278,10 @@ public static class Drive
             int hk = Track.Nearest(c.Pos); float hl = Vector2.Dot(c.Pos - Track.P[hk], Track.N[hk]);
             if (c.Grind > 0) { Off(ref c, hk, hl > 0 ? 1 : -1, 6); o |= Out.Hop; } else if (c.Air <= 0 && f > 5 && Track.Cur.Tilt(hk, hl) < 0.05f) { c.Air = 0.04f; c.Vy = HopSpeed; c.Hop = true; o |= Out.Hop; }
         }
+        if ((pressed & Btn.Wave) != 0 && !spin && c.Waves > 0 && c.Grind <= 0)
+        {   // up a little and down hard, also out of a hop
+            int hk = Track.Nearest(c.Pos); if (c.Air > 0 ? c.Hop && !c.Stomp : Track.Cur.Tilt(hk, Vector2.Dot(c.Pos - Track.P[hk], Track.N[hk])) < 0.05f) { c.Waves--; if (c.Air <= 0) { c.Air = 0.04f; c.Vy = 7.5f; } c.Hop = c.Stomp = true; o |= Out.Hop; }
+        }
         if (c.Hook > 0 && (c.UltT <= 0 || spin)) c.Hook = 0;
         if (c.Hook > 0) c.HookAt += c.HookVel * dt;
         if (c.Hook == 2)
@@ -248,14 +289,14 @@ public static class Drive
             var to = c.HookAt - c.Pos; float l = to.Length(); var dir = l > 0.1f ? to / l : c.Fwd; bool car = c.HookVel != default; if (!car) { int hk = Track.Nearest(c.Pos); dir = Vector2.Normalize(dir * (0.15f + 0.85f * Math.Clamp((l - 16) / 30, 0, 1)) + Track.T[hk] * (1 - Math.Clamp((l - 16) / 30, 0, 1))); }
             float go = car ? MathF.Min(96, c.HookVel.Length() + 42) : 84; c.Vel += (dir * MathF.Max(go, c.Vel.Length() * 0.9f) - c.Vel) * (1 - MathF.Exp(-5 * dt)); c.Yaw = Track.Wrap(c.Yaw + Track.Wrap(MathF.Atan2(dir.Y, dir.X) - c.Yaw) * (1 - MathF.Exp(-9 * dt))); c.Slip = 0;
         }
-        bool flew = c.Air > 0; Move(ref c, ref o); if (c.Air > 0) flew = true;
+        bool flew = c.Air > 0; Move(ref c, ref o); if (c.Air > 0) flew = true; else c.Stomp = false;
 
         foreach (var (at, fw, sc) in Track.Cur.Boosts) { var d = c.Pos - at; if (!spin && !flew && MathF.Abs(Vector2.Dot(d, fw)) < 2.1f * sc + 1 && MathF.Abs(d.X * fw.Y - d.Y * fw.X) < 1.8f * sc + 0.5f) c.Boost = MathF.Max(c.Boost, 1.2f); }
         if (c.Metal <= 0 && c.Air < 2) foreach (var (at, r) in Track.Cur.Cols) Solid(ref c, at, r, ref o); // placed objects are solid
         if (strips != null && c.Metal <= 0 && c.Air < 1) foreach (var q in strips) if (q.Block && q.Owner != id) for (int z = -1; z <= 1; z += 2) if (q.HasPost(z)) Solid(ref c, q.Pos + q.Across * q.PostAt(z), Strip.Post, ref o);
 
         // Walls: slide along them and ease the nose parallel, never stop dead.
-        int k = Track.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - Track.P[k], Track.N[k]), lim = Track.Cur.Tube[k] ? 1e9f : Track.Edge(k, lat) - 1.25f, tilt = Track.Cur.Tilt(k, lat), steep = MathF.Sin(tilt);
+        int k = Track.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - Track.P[k], Track.N[k]), lim = Track.Cur.Tube[k] ? 1e9f : Track.Edge(k, lat) - 1.25f - 0.9f * c.Grown, tilt = Track.Cur.Tilt(k, lat), steep = MathF.Sin(tilt);
         if (!flew) c.Vel -= Track.T[k] * Track.Cur.Slope[k] * 7 * dt; // hills slow you down and speed you up
         if (!flew && steep > 0.02f)
         {   // On a wall: speed keeps the car up, a slow one slides back down. Riding it refills nitro.
@@ -304,7 +345,8 @@ public static class Drive
 
 public sealed class Racer
 {
-    public int Id; public string Name = ""; public Car S; public Vector2 PrevPos; public float PrevYaw;
+    public int Id; public string Name = ""; public Car S; public Vector2 PrevPos; public float PrevYaw, PrevY, PrevLean; public bool PrevAir;
+    public void Was(float back = 0) { PrevPos = S.Pos - S.Vel * back; PrevYaw = S.Yaw; PrevY = Track.Cur.Level(S.Pos) + S.Air - S.Vy * back; PrevLean = S.Lean; PrevAir = S.Air > 0; }
     public CInput In; public Brain? Brain; public bool Bot => Brain != null;
     public float CrashCd; public int Ping, Wrecks, LastHitBy = -1, Place, FinishPlace, LapsDone;
     public byte Kind; public readonly byte[] TyreHits = new byte[4];
@@ -371,10 +413,10 @@ public sealed class World
     void PutOnTrack(Racer p)
     {
         int i = (int)MathF.Round(p.Progress / Track.Step); i = (i % Track.Count + Track.Count) % Track.Count;
-        float ult = p.S.Ult; p.S = Fresh(i, 0, p.S.Prev); p.S.Ult = ult; p.S.Kind = p.Kind; Array.Clear(p.TyreHits); p.S.Safe = 2; p.S.Vel = p.S.Fwd * 15; p.LastAlong = Track.Along(p.S.Pos); p.LastHitBy = -1;
+        float ult = p.S.Ult; p.S = Fresh(i, Track.Cur.Safe(i), p.S.Prev); p.S.Ult = ult; p.S.Kind = p.Kind; Array.Clear(p.TyreHits); p.S.Safe = 2; p.S.Vel = p.S.Fwd * (Track.Cur.Broken(i) ? 44 : 15); p.LastAlong = Track.Along(p.S.Pos); p.LastHitBy = -1;
         Settle(p);
     }
-    static void Settle(Racer p) { p.PrevPos = p.S.Pos; p.PrevYaw = p.S.Yaw; }
+    static void Settle(Racer p) => p.Was();
     static Car Fresh(int i, float lat, Btn prev) => new()
     { Alive = true, Hp = 100, Prev = prev, Nitro = 2.5f, Mag = Drive.MagSize, Pos = Track.P[i] + Track.N[i] * lat, Yaw = MathF.Atan2(Track.T[i].Y, Track.T[i].X) };
 
@@ -401,7 +443,7 @@ public sealed class World
         float lead = -1e9f; foreach (var p in All) if (!p.Bot && p.FinishPlace == 0) lead = MathF.Max(lead, p.Progress);
         foreach (var p in All)
         {
-            p.PrevPos = p.S.Pos; p.PrevYaw = p.S.Yaw; p.LastHitAge += dt;
+            p.Was(); p.LastHitAge += dt;
             if (!p.S.Alive) { if ((p.Respawn -= dt) <= 0) { if (Phase == Phase.Racing) p.Progress = MathF.Max(-10, p.Progress - BackBy); PutOnTrack(p); if (Phase == Phase.Racing) p.S.Vel = p.S.Fwd * 44; } continue; }
             if (!float.IsFinite(p.S.Pos.X + p.S.Pos.Y + p.S.Yaw + p.S.Vel.X + p.S.Vel.Y + p.S.Air)) PutOnTrack(p); // whatever went wrong, nobody may vanish from the race
             var brain = p.Brain ?? p.Auto;
@@ -410,12 +452,13 @@ public sealed class World
             if (p.Bot && Phase == Phase.Racing && p.FinishPlace == 0 && lead - p.Progress > 12) p.S.Nitro = MathF.Min(Drive.MaxNitro, p.S.Nitro + 0.4f * Drive.Dt); // bots that fell behind the leading player get a little nitro to close up
             p.S.Crash = 0; p.CrashCd -= Drive.Dt; var o = Drive.Step(ref p.S, p.In, Frozen, Ices, p.Id, Strips);
             if (p.S.Crash > CrashFrom && p.CrashCd <= 0 && p.S.Alive) { float hurt = CrashDamage(p.S.Crash); p.CrashCd = 0.5f; Emit(Ev.Crash, p.S.Pos, p.Id, (int)hurt); Damage(p, p.Id, hurt); if (!p.S.Alive) continue; }
-            if ((o & Drive.Out.Jump) != 0) { p.PrevPos = p.S.Pos - p.S.Vel * dt; p.PrevYaw = p.S.Yaw; Emit(Ev.Jump, p.S.Pos, p.Id); } if ((o & Drive.Out.Round) != 0) p.PrevPos = p.S.Pos - p.S.Vel * dt; if ((o & Drive.Out.Land) != 0) Emit(Ev.Land, p.S.Pos, p.Id);
+            if ((o & Drive.Out.Fell) != 0) { p.S.Safe = 0; p.S.Metal = 0; Damage(p, p.Id, 999); if (!p.S.Alive) continue; }
+            if ((o & Drive.Out.Jump) != 0) { p.Was(dt); Emit(Ev.Jump, p.S.Pos, p.Id); } if ((o & Drive.Out.Round) != 0) p.PrevPos = p.S.Pos - p.S.Vel * dt; if ((o & Drive.Out.Land) != 0) Emit(Ev.Land, p.S.Pos, p.Id);
             if ((o & Drive.Out.Hop) != 0) Emit(Ev.Hop, p.S.Pos, p.Id); if ((o & Drive.Out.Grind) != 0) Emit(Ev.Grind, p.S.Pos, p.Id); StepHook(p);
             if ((o & Drive.Out.Fixed) != 0) { for (int q = 0; q < 4; q++) if ((p.S.Flat >> q & 1) == 0) p.TyreHits[q] = 0; Emit(Ev.Fixed, p.S.Pos, p.Id); }
             if ((o & Drive.Out.Strip) != 0) Lay(new Strip { Pos = p.S.Pos - p.S.Fwd * 3.8f, Yaw = p.S.Yaw, Half = Strip.ItemHalf, Owner = (byte)p.Id });
             if ((o & Drive.Out.Oil) != 0) { if (Ices.Count >= 320) Ices.RemoveAt(0); Ices.Add(new Ice { Id = ++iceId, Pos = p.S.Pos - p.S.Fwd * 5.5f, Owner = (byte)p.Id, Oil = true }); Emit(Ev.Oil, p.S.Pos - p.S.Fwd * 3, p.Id); }
-            if ((o & Drive.Out.Metal) != 0) Emit(Ev.Metal, p.S.Pos, p.Id);
+            if ((o & Drive.Out.Metal) != 0) Emit(Ev.Metal, p.S.Pos, p.Id); if ((o & Drive.Out.Big) != 0) Emit(Ev.Big, p.S.Pos, p.Id); if ((o & Drive.Out.Wave) != 0) Quake(p);
             if ((o & Drive.Out.Shot) != 0) Shoot(p); if ((o & Drive.Out.Guns) != 0) Shoot(p, true);
             if ((o & Drive.Out.Mine) != 0 && Mines.Count < 24)
             {
@@ -547,7 +590,7 @@ public sealed class World
     {
         face = default; if (c.Kind != 2 && c.Metal <= 0) return false; var f = c.Fwd; var r = new Vector2(-f.Y, f.X); var o = from - c.Pos; float x = Vector2.Dot(o, f), y = Vector2.Dot(o, r), dx = Vector2.Dot(dir, f), dy = Vector2.Dot(dir, r);
         // Where the line of fire enters the car's outline.
-        float tx = MathF.Abs(dx) < 1e-4f ? -1e9f : (-MathF.Sign(dx) * 2.2f - x) / dx, ty = MathF.Abs(dy) < 1e-4f ? -1e9f : (-MathF.Sign(dy) * 0.95f - y) / dy; bool end = tx > ty; face = end ? -MathF.Sign(dx) * f : -MathF.Sign(dy) * r; if (c.Metal > 0) return true;
+        float tx = MathF.Abs(dx) < 1e-4f ? -1e9f : (-MathF.Sign(dx) * 2.2f * c.Size - x) / dx, ty = MathF.Abs(dy) < 1e-4f ? -1e9f : (-MathF.Sign(dy) * 0.95f * c.Size - y) / dy; bool end = tx > ty; face = end ? -MathF.Sign(dx) * f : -MathF.Sign(dy) * r; if (c.Metal > 0) return true;
         if (end) return dx < 0; float at = x + dx * ty; return at > -0.80f;
     }
     /// <summary>Which tyre a shot strikes, or -1 when it goes into the bodywork. Only the near side can be hit.</summary>
@@ -590,7 +633,7 @@ public sealed class World
         {
             var b = Bullets[k]; b.Age += dt; float len = b.Vel.Length() * dt; var dir = b.Vel / MathF.Max(0.01f, b.Vel.Length()); float best = Track.Cur.Reach(b.Pos, dir, len); bool gone = b.Age > BulletLife || best < len; Racer? hit = null; int mine = -1;
             float Ray(Vector2 c, float r) { var d = c - b.Pos; float t = Math.Clamp(Vector2.Dot(d, dir), 0, len); return Vector2.Distance(d, dir * t) < r ? t : float.MaxValue; }
-            foreach (var o in All) { if (o.Id == b.Owner || !o.S.Alive || o.S.Air > 2.2f) continue; float t = Ray(o.S.Pos, 1.75f); if (t < best) { best = t; hit = o; } }
+            foreach (var o in All) { if (o.Id == b.Owner || !o.S.Alive || o.S.Air > 2.2f) continue; float t = Ray(o.S.Pos, 1.75f * o.S.Size); if (t < best) { best = t; hit = o; } }
             for (int m = 0; m < Mines.Count; m++) { float t = Ray(Mines[m].Pos, 0.9f); if (t < best) { best = t; hit = null; mine = m; } }
             if (Domes.Count > 0 && Blocked(b.Pos, dir, MathF.Min(best, len), 9, b.Owner)) { Bullets.RemoveAt(k); continue; }
             if (hit != null && Armour(hit.S, b.Pos, dir, out var face))
@@ -629,11 +672,26 @@ public sealed class World
         Emit(Ev.Boom, at, owner);
         foreach (var t in All)
         {
-            var d = t.S.Pos - at; float l = MathF.Sqrt(d.LengthSquared() + t.S.Air * t.S.Air);
+            var d = t.S.Pos - at; float l = MathF.Max(0, MathF.Sqrt(d.LengthSquared() + t.S.Air * t.S.Air) - 1.8f * t.S.Grown);
             if (!t.S.Alive || l > radius || t.S.Safe > 0 || t.S.Metal > 0) continue;
             int sh = Domes.FindIndex(q => q.Owner == t.Id); if (sh >= 0) { var q = Domes[sh]; q.Hp -= dmg; Domes[sh] = q; Emit(Ev.Block, at, owner, q.Id & 255); continue; } // the bubble takes the blast
             t.S.Vel = t.S.Vel * 0.45f + (l > 0.1f ? d / l : default) * 7; t.S.Spin = 0.85f; t.S.Boost = 0; t.S.Charge = 0;
             Damage(t, owner, dmg);
+        }
+    }
+
+    public const float WaveReach = 16;
+    /// <summary>A car has slammed down: everybody close by is thrown away from it, off the ground and into a spin.</summary>
+    void Quake(Racer p)
+    {
+        Emit(Ev.Wave, p.S.Pos, p.Id);
+        foreach (var t in All)
+        {
+            if (t == p || !t.S.Alive || t.S.Safe > 0 || t.S.Metal > 0 || MathF.Abs(t.S.Air - p.S.Air) > 3) continue; var d = Track.Cur.Beside(t.S.Pos, p.S.Pos) - p.S.Pos; float l = d.Length(); if (l > WaveReach) continue;
+            int sh = Domes.FindIndex(q => q.Owner == t.Id); if (sh >= 0) { var q = Domes[sh]; q.Hp -= 50; Domes[sh] = q; Emit(Ev.Block, t.S.Pos - d * 0.3f, p.Id, q.Id & 255); continue; }
+            float near = 1 - l / WaveReach; t.S.Vel = t.S.Vel * 0.7f + (l > 0.1f ? d / l : p.S.Fwd) * (9 + 13 * near); t.S.Spin = 0.85f; t.S.Boost = 0; t.S.Charge = 0; t.S.Flow *= 0.4f;
+            int k = Track.Nearest(t.S.Pos); if (t.S.Air <= 0 && Track.Cur.Tilt(k, Vector2.Dot(t.S.Pos - Track.P[k], Track.N[k])) < 0.05f) { t.S.Air = 0.04f; t.S.Vy = 4 + 3 * near; t.S.Hop = true; }
+            Damage(t, p.Id, 4 + 8 * near);
         }
     }
 
@@ -653,7 +711,7 @@ public sealed class World
             if (Domes.Count > 0 && Blocked(r.Pos, r.Dir, RocketSpeed * dt, 0, r.Owner)) { Rockets.RemoveAt(k); Blast(r.Pos, r.Owner, 4.5f, 55); continue; }
             r.Ang += Track.Cur.Glide(ref r.Pos, r.Dir * RocketSpeed, dt); Track.Cur.Around(ref r.Pos); Rockets[k] = r;
             int n = Track.Nearest(r.Pos); float lat = Vector2.Dot(r.Pos - Track.P[n], Track.N[n]);
-            bool boom = r.Age > 2.5f || MathF.Abs(lat) > Track.Edge(n, lat) || Track.Cur.Cols.Any(q => Vector2.DistanceSquared(q.at, r.Pos) < (q.r + 0.5f) * (q.r + 0.5f)) || All.Any(o => o.Id != r.Owner && o.S.Alive && o.S.Air < 2.5f && Vector2.DistanceSquared(o.S.Pos, r.Pos) < 2.3f * 2.3f);
+            bool boom = r.Age > 2.5f || MathF.Abs(lat) > Track.Edge(n, lat) || Track.Cur.Cols.Any(q => Vector2.DistanceSquared(q.at, r.Pos) < (q.r + 0.5f) * (q.r + 0.5f)) || All.Any(o => o.Id != r.Owner && o.S.Alive && o.S.Air < 2.5f && Vector2.DistanceSquared(o.S.Pos, r.Pos) < 2.3f * 2.3f * o.S.Size * o.S.Size);
             int m = Mines.FindIndex(x => Vector2.DistanceSquared(x.Pos, r.Pos) < 2); if (m >= 0) { Explode(m); boom = true; }
             if (boom) { Rockets.RemoveAt(k); Blast(r.Pos, r.Owner, 4.5f, 55); }
         }
@@ -662,7 +720,7 @@ public sealed class World
     Item Pick(Racer p)
     {   // Further back means better odds for rockets and nitro, leaders get more mines.
         float back = All.Count() > 1 ? (p.Place - 1f) / (All.Count() - 1) : 0.5f; back = Math.Clamp(back, 0, 1);
-        float[] w = [1, 1.2f - 0.8f * back, 0.5f + 0.8f * back, p.S.Hp < 65 || p.S.Flat != 0 ? 1 : 0.1f, 0.45f + 0.9f * back, p.S.Hp < 60 ? 0.9f : 0.6f, 0.9f - 0.5f * back, p.S.Blades > 0 ? 0.1f : 0.7f, 0.9f - 0.4f * back, p.S.Metal > 0 ? 0 : 0.03f + 0.5f * back * back]; // metal skin is mostly for those far behind
+        float[] w = [1, 1.2f - 0.8f * back, 0.5f + 0.8f * back, p.S.Hp < 65 || p.S.Flat != 0 ? 1 : 0.1f, 0.45f + 0.9f * back, p.S.Hp < 60 ? 0.9f : 0.6f, 0.9f - 0.5f * back, p.S.Blades > 0 ? 0.1f : 0.7f, 0.9f - 0.4f * back, p.S.Metal > 0 ? 0 : 0.03f + 0.5f * back * back, 0.8f, p.S.Big > 0 ? 0 : 0.25f + 0.45f * back]; // metal skin is mostly for those far behind
         float x = (float)Rng.NextDouble() * w.Sum(); for (int i = 0; i < w.Length; i++) if ((x -= w[i]) < 0) return (Item)i; return Item.Blades;
     }
 
@@ -674,7 +732,7 @@ public sealed class World
             var x = Mines[m]; x.Age += dt; Mines[m] = x;
             if (x.Age > 45) { Mines.RemoveAt(m); continue; }
             if (x.Age < (0.5f)) continue;
-            if (All.Any(p => p.S.Alive && p.S.Safe <= 0 && p.S.Air < 0.6f && Vector2.DistanceSquared(p.S.Pos, x.Pos) < 2.4f * 2.4f)) Explode(m);
+            if (All.Any(p => p.S.Alive && p.S.Safe <= 0 && p.S.Air < 0.6f && Vector2.DistanceSquared(p.S.Pos, x.Pos) < 2.4f * 2.4f * p.S.Size * p.S.Size)) Explode(m);
         }
     }
 
@@ -701,23 +759,23 @@ public sealed class World
         {
             if (Racers[i] is not { } a || Racers[j] is not { } b || !a.S.Alive || !b.S.Alive) continue;
             if (Track.Cur.HasWalls) b.S.Pos = Track.Cur.Beside(b.S.Pos, a.S.Pos); // two cars on either side of the line at the top of a tunnel
-            if (Vector2.DistanceSquared(a.S.Pos, b.S.Pos) > 25 || MathF.Abs(a.S.Air - b.S.Air) > 1.6f) continue;
+            if (Vector2.DistanceSquared(a.S.Pos, b.S.Pos) > 25 * MathF.Max(a.S.Size, b.S.Size) * MathF.Max(a.S.Size, b.S.Size) || MathF.Abs(a.S.Air - b.S.Air) > 1.6f) continue;
             if (a.S.High || b.S.High)
             {   // one drives over the other, and never comes down on top of somebody
                 if (Vector2.DistanceSquared(a.S.Pos, b.S.Pos) < 3.6f * 3.6f) { if (a.S.High) a.S.UltT = MathF.Max(a.S.UltT, 0.32f); if (b.S.High) b.S.UltT = MathF.Max(b.S.UltT, 0.32f); } continue;
             }
             Slash(a, b, i * Max + j); Slash(b, a, j * Max + i);
             // Each car is two circles, front and back.
-            float wide = 2.1f - (a.S.Kind == CarKind.Bike ? 0.5f : 0) - (b.S.Kind == CarKind.Bike ? 0.5f : 0); // a motorcycle fits through narrower gaps
+            float sa = a.S.Size, sb = b.S.Size, wide = (1.05f - (a.S.Kind == CarKind.Bike ? 0.5f : 0)) * sa + (1.05f - (b.S.Kind == CarKind.Bike ? 0.5f : 0)) * sb; // a motorcycle fits through narrower gaps
             for (int u = -1; u <= 1; u += 2) for (int v = -1; v <= 1; v += 2)
             {
-                var d = b.S.Pos + b.S.Fwd * v * 1.1f - a.S.Pos - a.S.Fwd * u * 1.1f; float l = d.Length();
+                var d = b.S.Pos + b.S.Fwd * (v * 1.1f * sb) - a.S.Pos - a.S.Fwd * (u * 1.1f * sa); float l = d.Length();
                 if (l >= wide || l < 0.001f) continue;
                 var n = d / l; float push = (wide - l) * 0.5f;
-                bool ma = a.S.Metal > 0, mb = b.S.Metal > 0; if (ma != mb)
-                {   // Solid metal: it drives on as if nothing was there and the other car is thrown out of the way.
-                    var (x, y, w) = ma ? (a, b, n) : (b, a, -n); y.S.Pos += w * push * 2; float into = Vector2.Dot(x.S.Vel - y.S.Vel, w); if (into <= 0 || y.S.Safe > 0) continue; y.S.Vel += w * into * 1.1f;
-                    if (into > 4 && ramCd[i * Max + j] <= 0) { ramCd[i * Max + j] = 0.6f; var side = new Vector2(-x.S.Fwd.Y, x.S.Fwd.X); y.S.Vel += side * (Vector2.Dot(w, side) >= 0 ? 9 : -9); y.S.Spin = MathF.Max(y.S.Spin, 0.8f); Emit(Ev.Ram, (a.S.Pos + b.S.Pos) / 2, x.Id, y.Id); Damage(y, x.Id, MathF.Min(75, 30 + into * 1.5f)); Refuel(x, into); } continue;
+                int ma = a.S.Metal > 0 ? 2 : a.S.Big > 0 ? 1 : 0, mb = b.S.Metal > 0 ? 2 : b.S.Big > 0 ? 1 : 0; if (ma != mb)
+                {   // Solid metal, or simply twice the size: it drives on as if nothing was there and the other car is thrown out of the way.
+                    var (x, y, w) = ma > mb ? (a, b, n) : (b, a, -n); y.S.Pos += w * push * 2; float into = Vector2.Dot(x.S.Vel - y.S.Vel, w); if (into <= 0 || y.S.Safe > 0) continue; y.S.Vel += w * into * 1.1f;
+                    if (into > 4 && ramCd[i * Max + j] <= 0) { ramCd[i * Max + j] = 0.6f; var side = new Vector2(-x.S.Fwd.Y, x.S.Fwd.X); y.S.Vel += side * (Vector2.Dot(w, side) >= 0 ? 9 : -9); y.S.Spin = MathF.Max(y.S.Spin, 0.8f); Emit(Ev.Ram, (a.S.Pos + b.S.Pos) / 2, x.Id, y.Id); Damage(y, x.Id, x.S.Metal > 0 ? MathF.Min(75, 30 + into * 1.5f) : MathF.Min(50, 14 + into * 1.1f)); Refuel(x, into); } continue;
                 }
                 a.S.Pos -= n * push; b.S.Pos += n * push;
                 float rel = Vector2.Dot(b.S.Vel - a.S.Vel, n);
@@ -810,6 +868,7 @@ public sealed class Brain(Random rng)
         var goal = Track.P[look] + Track.N[look] * Math.Clamp(picked ? lane : lane * 0.6f + line, 2.2f - Track.Half, Track.Half - 2.2f);
         // Some bots take the wall when there is one.
         int ws = Track.Cur.Tube[look] ? (other ? 1 : -1) : Track.Cur.Wide[look, 0] > 0 ? -1 : Track.Cur.Wide[look, 1] > 0 ? 1 : 0; if (ws != 0 && !sawWall) { ride = rng.NextDouble() < 0.6; loop = rng.NextDouble() < 0.5; other = rng.NextDouble() < 0.5; } sawWall = ws != 0; bool up = ride && ws != 0 && Track.Edge(look, ws) > Track.Half + 7; if (up) goal = Track.P[look] + Track.N[look] * (ws * (Track.Half + (loop && Track.Cur.Open(look, ws > 0 ? 1 : 0) ? 21 : 7.5f) / Track.Cur.Squash[look]));
+        foreach (int q in new[] { look, (at + 8) % n, at }) if (Track.Cur.Broken(q)) { up = true; goal = Track.P[look] + Track.N[look] * (Track.Cur.HoleSg[q] * (Track.Half + 10)); break; } // nothing but the wall is left here
         float mine = Vector2.Dot(c.Pos - Track.P[at], Track.N[at]); int ms = mine > 0 ? 1 : 0; if (!up && MathF.Abs(mine) > Track.Half + 3 && Track.Cur.Curl[at, ms] > 0.95f) { up = true; goal = Track.P[look] + Track.N[look] * mine; } // no turning back before the jump
         foreach (var m in w.Mines)
         {
@@ -821,13 +880,13 @@ public sealed class Brain(Random rng)
         if (railSide != 0 && !up) goal = Track.P[look] + Track.N[look] * (railSide * (Track.Half - 1.6f));
         float da = Track.Wrap(MathF.Atan2(goal.Y - c.Pos.Y, goal.X - c.Pos.X) - c.Yaw);
         // The speed every bend ahead can be taken at, allowing for the braking distance to it.
-        float vmax = 99, sharp = 0; for (int k = 0; k < 34; k++) { float b = MathF.Abs(Track.Bend[(at + k) % n]); if (k < 8) sharp = MathF.Max(sharp, b); float cap = MathF.Min(2.87f / (b + 0.0268f), 1.48f / MathF.Max(b, 0.001f)); if (cap > 52) cap = 1.48f / MathF.Max(b, 0.001f); cap *= skill * 1.6f; vmax = MathF.Min(vmax, MathF.Sqrt(cap * cap + 60 * MathF.Max(0, k * Track.Step - 3))); }
+        float vmax = 99, sharp = 0; for (int k = 0; k < 34; k++) { float b = MathF.Abs(Track.Bend[(at + k) % n]); if (k < 8) sharp = MathF.Max(sharp, b); float cap = MathF.Min(2.87f / (b + 0.0268f), 1.48f / MathF.Max(b, 0.001f)); if (cap > 52) cap = 1.48f / MathF.Max(b, 0.001f); cap *= skill * 1.6f; if (Track.Cur.HasIce && Track.Cur.Icy[(at + k) % n]) cap *= 0.72f; vmax = MathF.Min(vmax, MathF.Sqrt(cap * cap + 60 * MathF.Max(0, k * Track.Step - 3))); }
         float thr = sp < vmax ? sp is > 51f and < 56f && !c.Boosting ? 0 : 1 : /* bots leave a little speed on the straights, but stay on the gas to carry a boost */ sp > vmax + 3 ? -0.8f : 0;
         if (sp < 2.5f) stuck += dt; else stuck = 0;
         if (stuck > 1.2f) { reverse = 0.8f; stuck = 0; }
         if (reverse > 0) { reverse -= dt; thr = -1; da = -da; }
         i.Throttle = (sbyte)(thr * 127); i.Steer = (sbyte)(Math.Clamp(da * 4 - c.YawRate * 0.2f, -1, 1) * 127);
-        if (!up && sharp > 0.014f && sp > 22 && MathF.Abs(da) > 0.05f && reverse <= 0) i.B |= Btn.Drift; // sliding through bends refills the nitro
+        if (!up && !(Track.Cur.HasIce && Track.Cur.Icy[at]) && sharp > 0.014f && sp > 22 && MathF.Abs(da) > 0.05f && reverse <= 0) i.B |= Btn.Drift; // sliding through bends refills the nitro
         burn = c.Nitro > (burn ? 0 : 1.6f) && vmax > sp + (burn ? 1 : 2.5f) && MathF.Abs(da) < 0.3f && sp > 12 && reverse <= 0; if (burn) i.B |= Btn.Nitro;
 
         if (c.Grind > 0)
@@ -855,6 +914,7 @@ public sealed class Brain(Random rng)
         if (c.Kind == CarKind.Agent && c.Ammo == 0) { i.B &= ~Btn.Fire; if (fireT < 0.3f && t != null && Vector2.Dot(Vector2.Normalize(t.S.Pos - c.Pos), c.Fwd) > 0.994f) i.B |= Btn.Fire; } // the nose guns only shoot straight ahead
         if (c.Flat != 0 && (w.Tick + (uint)me.Id * 3) % 22 == 0) i.B |= Btn.Fix;
         if (c.Ult >= 1 && rng.NextDouble() < 0.02 && (c.Kind == CarKind.Race ? c.Draft > 0.15f : c.Kind == CarKind.Agent ? Target(me, w, 85, 0.994f) : c.Kind == 3 ? Target(me, w) : c.Kind == 2 ? c.Flat != 0 || Target(me, w) : Chased(me, w))) i.B |= Btn.Ult;
+        if (c.Waves > 0 && t != null && bd < 9 && c.Air <= 0 && rng.NextDouble() < 0.06) i.B |= Btn.Wave;
         if (c.Shields > 0 && me.LastHitAge < 0.6f && rng.NextDouble() < 0.04) i.B |= Btn.Shield;
         return i;
     }

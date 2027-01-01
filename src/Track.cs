@@ -6,7 +6,7 @@ namespace Blurred;
 public sealed class TrackDef
 {
     public string Name = "My map"; public float Half = 9; public List<Vector2> Points = new(), Rows = new(); public List<float> Heights = new(); /* for the stretch after each point: 1 wall on the left, 2 on the right, 3 both, +4 it curls over to a ceiling and stops in mid-air, +8 it goes up twice as high, +16 the road runs indoors, 32 a round tunnel that can be driven all the way around */ public List<byte> Walls = new(); public List<Prop> Props = new(); public int Theme; public bool Scenery = true;
-    public const int MaxPoints = 64, MaxRows = 10, MaxProps = 80, Themes = 5; public const float Bound = 700, MaxHeight = 40, MinHeight = -24; public float Lowest => Theme == 4 ? MinHeight : 0; // only the city has something below the ground
+    public const int MaxPoints = 64, MaxRows = 10, MaxProps = 80, Themes = 5; public const float Bound = 700, MaxHeight = 160, MinHeight = -24; public float Lowest => Theme == 4 ? MinHeight : 0; // only the city has something below the ground
     public TrackDef Clone() => new() { Name = Name, Half = Half, Points = [.. Points], Rows = [.. Rows], Heights = [.. Heights], Walls = [.. Walls], Props = [.. Props], Theme = Theme, Scenery = Scenery };
     public float Height(int i) => (uint)i < (uint)Heights.Count ? Heights[i] : 0;
     /// <summary>Makes sure every point has a height, also in files saved by older versions.</summary>
@@ -22,7 +22,7 @@ public sealed class TrackDef
         var d = new TrackDef { Name = Session.Clean(r.ReadString()), Half = r.ReadByte() / 10f }; int n = r.ReadByte(), m = r.ReadByte(), q = r.ReadByte(), look = r.ReadByte(); d.Theme = look & 127; d.Scenery = look > 127;
         if (n is < 4 or > MaxPoints || m > MaxRows || q > MaxProps || d.Half is < 6 or > 14 || d.Theme >= Themes) throw new FormatException("bad track");
         Vector2 P() { var p = new Vector2(r.ReadInt16() / 10f, r.ReadInt16() / 10f); return MathF.Abs(p.X) > Bound + 1 || MathF.Abs(p.Y) > Bound + 1 ? throw new FormatException("bad track") : p; }
-        for (int i = 0; i < n + m; i++) (i < n ? d.Points : d.Rows).Add(P()); for (int i = 0; i < n; i++) d.Heights.Add(Math.Clamp(r.ReadInt16() / 10f, d.Lowest, MaxHeight)); for (int i = 0; i < n; i++) d.Walls.Add((byte)(r.ReadByte() & 63));
+        for (int i = 0; i < n + m; i++) (i < n ? d.Points : d.Rows).Add(P()); for (int i = 0; i < n; i++) d.Heights.Add(Math.Clamp(r.ReadInt16() / 10f, d.Lowest, MaxHeight)); for (int i = 0; i < n; i++) d.Walls.Add(r.ReadByte());
         for (int i = 0; i < q; i++) { int k = r.ReadByte(); if (k >= Blurred.Props.Count) throw new FormatException("bad track"); d.Props.Add(new Prop { Kind = (PropKind)k, Pos = P(), Yaw = Track.Wrap(r.ReadByte() / 256f * MathF.Tau), Scale = Math.Clamp(r.ReadByte() / 40f, 0.5f, 3) }); }
         return d;
     }
@@ -38,6 +38,16 @@ public sealed class TrackDef
         Put(PropKind.Boost, 0.045f, 0); Put(PropKind.Boost, 0.36f, -4); Put(PropKind.Boost, 0.66f, 4); Put(PropKind.Boost, 0.9f, 0); Put(PropKind.Arch, 0.3f, 0, 1.1f); Put(PropKind.Arch, 0.6f, 0, 1.1f);
         var g = new Random(11); for (int i = 0; i < 44; i++) Put(i % 3 == 0 ? PropKind.Crystal : i % 7 == 1 ? PropKind.Rock : PropKind.Pine, (i + 0.5f) / 44, (i % 2 * 2 - 1) * (16 + g.NextSingle() * 10), 0.9f + g.NextSingle() * 1.1f); d.Props.RemoveAll(p => p.Kind is PropKind.Crystal or PropKind.Rock or PropKind.Pine && Vector2.Distance(p.Pos, b.P[b.Nearest(p.Pos)]) is > 7.5f and < 15); d.Props.RemoveAll(p => { int i = b.Nearest(p.Pos); float lat = Vector2.Dot(p.Pos - b.P[i], b.N[i]); return MathF.Abs(lat) is > 8 and < 23 && Enumerable.Range(-4, 9).Any(q => b.Wide[(i + q + b.P.Length) % b.P.Length, lat > 0 ? 1 : 0] > 0); }); return d;
     }
+    /// <summary>Up one side of a mountain, along a precipice where only the wall is left, down through an ice cave and off the other side.</summary>
+    public static TrackDef Summit()
+    {
+        var d = new TrackDef { Name = "Summit", Half = 10, Theme = 1, Points = [new(0, 0), new(85, 0), new(165, 14), new(235, 55), new(270, 125), new(250, 200), new(190, 245), new(115, 250), new(45, 240), new(-30, 238), new(-110, 243), new(-190, 257), new(-270, 277), new(-345, 287), new(-412, 262), new(-452, 203), new(-468, 125), new(-465, 35), new(-445, -50), new(-395, -125), new(-315, -174), new(-235, -185), new(-160, -160), new(-110, -100), new(-65, -35)],
+            Heights = [0, 0, 5, 22, 55, 84, 100, 108, 112, 111, 108, 105, 101, 97, 95, 92, 62, 50, 43, 40, 10, 0, 0, 0, 0], Walls = [0, 0, 0, 0, 10, 10, 0, 0, 0, 9, 73, 73, 73, 9, 0, 0, 32, 32, 32, 0, 0, 128, 128, 128, 0] }; var b = new Baked(d); int n = b.P.Length;
+        void Put(PropKind k, int i, float lat, float s = 1) { i = (i % n + n) % n; d.Props.Add(new Prop { Kind = k, Pos = b.P[i] + b.N[i] * lat, Yaw = MathF.Atan2(b.T[i].Y, b.T[i].X), Scale = s }); } int At(float x, float y) => b.Nearest(new(x, y));
+        Put(PropKind.Boost, At(40, 0), 0); Put(PropKind.Boost, At(200, 30), -3); Put(PropKind.Boost, At(262, 165), 3); Put(PropKind.Boost, At(80, 245), 0); Put(PropKind.Boost, At(-447, -45), 0); Put(PropKind.Boost, At(-200, -178), 0);
+        d.Rows.AddRange([b.P[At(120, 4)], b.P[At(222, 225)], b.P[At(10, 241)], b.P[At(-434, 236)], b.P[At(-465, 45)], b.P[At(-275, -185)], b.P[At(-88, -68)]]);
+        var g = new Random(5); for (int k = 0; k < 70; k++) { int i = k * n / 70, s = k % 2; float off = 16 + g.NextSingle() * 12; if (Enumerable.Range(-8, 17).Any(q => { int z = (i + q + n) % n; return b.Wide[z, s] > 0 || b.Tube[z] || b.Along[z] > 0; })) continue; Put(k % 5 == 0 ? PropKind.Crystal : PropKind.Pine, i, (s * 2 - 1) * off, 0.9f + g.NextSingle() * 1.2f); } return d;
+    }
     public static TrackDef Downtown()
     {
         var d = new TrackDef { Name = "Downtown", Half = 10, Theme = 4, Points = [new(0, 0), new(100, 0), new(190, 0), new(275, 22), new(325, 85), new(338, 175), new(335, 265), new(305, 345), new(230, 388), new(150, 378), new(95, 325), new(62, 255), new(0, 215), new(-80, 210), new(-165, 210), new(-245, 212), new(-325, 235), new(-400, 275), new(-485, 290), new(-565, 262), new(-615, 195), new(-625, 110), new(-600, 30), new(-540, -15), new(-450, -12), new(-350, -3), new(-230, 0), new(-110, 0)],
@@ -52,6 +62,8 @@ public sealed class TrackDef
 public sealed class Baked
 {
     public readonly TrackDef Def; public readonly Vector2[] P, T, N, Pads; public readonly float[] Bend, H, Slope; public readonly bool Flat; public readonly (Vector2 at, float r)[] Cols; public readonly (Vector2 at, Vector2 fwd, float s)[] Boosts; public readonly (int i, float lat, float r)[] Obst; public readonly bool[] Bad; public readonly float[,] Wide, Curl; public readonly bool[] Mall, Tube; /* how much narrower a tunnel is on the flat map than in the world, 1 is true to scale */ public readonly float[] Squash; public readonly bool[,] Cut, Rail; /* Rail: a boost rail on the inside of a tight bend */ public readonly bool HasWalls; // Wide: how far up the wall goes on the left (0) and right (1)
+    public const float MaxSlope = 0.62f;
+    public readonly bool Steep; public readonly float Top; // Steep: hills like these throw a fast car into the air
     public readonly float Step, Length; public readonly string? Problem; public readonly Vector2 Min, Max; public readonly uint Hash; public readonly List<Vector2> RowSpots = new();
 
     public static Vector2 Curve(List<Vector2> c, int i, float t) { var p = Curve(c, null, i, t); return new(p.X, p.Z); }
@@ -78,7 +90,7 @@ public sealed class Baked
             while (o < n && o * Step <= acc + l) { float u = l > 0 ? (o * Step - acc) / l : 0; P[o] = Vector2.Lerp(a, b, u); H[o] = high[i] + (high[(i + 1) % high.Count] - high[i]) * u; seg[o] = i / 40; o++; }
             acc += l;
         }
-        for (; o < n; o++) { P[o] = fine[^1]; H[o] = high[^1]; } Flat = H.All(x => MathF.Abs(x) < 0.01f); bool steep = false; for (int i = 0; i < n; i++) { Slope[i] = (H[(i + 1) % n] - H[(i + n - 1) % n]) / (2 * Step); if (MathF.Abs(Slope[i]) > 0.34f) { Bad[i] = true; steep = true; } }
+        for (; o < n; o++) { P[o] = fine[^1]; H[o] = high[^1]; } Flat = H.All(x => MathF.Abs(x) < 0.01f); bool steep = false; Steep = false; for (int i = 0; i < n; i++) { Slope[i] = (H[(i + 1) % n] - H[(i + n - 1) % n]) / (2 * Step); if (MathF.Abs(Slope[i]) > MaxSlope) { Bad[i] = true; steep = true; } Steep |= MathF.Abs(Slope[i]) > 0.345f; } Top = H.Max();
         float Ang(int i) { var t = T[(i % n + n) % n]; return MathF.Atan2(t.Y, t.X); }
         for (int i = 0; i < n; i++) { var d = P[(i + 1) % n] - P[(i + n - 1) % n]; T[i] = d.LengthSquared() > 1e-8f ? Vector2.Normalize(d) : Vector2.UnitX; N[i] = new(-T[i].Y, T[i].X); }
         Min = new(1e9f); Max = new(-1e9f); bool tight = false, over = false;
@@ -119,10 +131,11 @@ public sealed class Baked
                 Wide[i, 0] = Wide[i, 1] = w; Squash[i] = full / w;
             }
         }
+        bool thin = Breaks(seg); float turn = 0; for (int i = 0; i < n; i++) turn += Bend[i]; inward = MathF.Sign(turn);
         // Boost rails: the middle of the tightest bends, on the inside.
         Rail = new bool[n, 2]; float worst = Bend.Max(MathF.Abs), need = MathF.Max(0.011f, worst * 0.55f); for (int s = 0; s < 2; s++)
         {
-            bool In(int i) { i = (i % n + n) % n; return Bend[i] * (s * 2 - 1) > need && Wide[i, s] <= 0; }
+            bool In(int i) { i = (i % n + n) % n; return Bend[i] * (s * 2 - 1) > need && Wide[i, s] <= 0 && !Broken(i); }
             for (int i = 0; i < n; i++) if (In(i) && !In(i - 1)) { int m = 0; while (m < n && In(i + m)) m++; if (m * Step < 12) continue; int cut = (int)(m * 0.15f); for (int k = cut; k < m - cut; k++) Rail[(i + k) % n, s] = true; }
         }
         var cols = new List<(Vector2, float)>(); var obst = new List<(int, float, float)>();
@@ -136,7 +149,7 @@ public sealed class Baked
         {   // There has to be a gap that a car fits through.
             float at = -def.Half, gap = 0; foreach (var (_, lat, r) in Obst.Where(x => Math.Min(Math.Abs(x.i - i), n - Math.Abs(x.i - i)) * Step < 3 + x.r).OrderBy(x => x.lat - x.r)) { gap = MathF.Max(gap, lat - r - at); at = MathF.Max(at, lat + r); } gap = MathF.Max(gap, def.Half - at); if (gap < 4.5f) { shut = true; Bad[i] = true; }
         }
-        Problem = over ? "Road touches itself (red)" : tight ? "Corner too tight (red)" : steep ? "Hill too steep (red)" : crowded ? "No room for that wall (red)" : cramped != null ? cramped : blocked ? "Object inside a wall (red)" : shut ? "Objects block the road (red)" : len < 250 ? "Too short, make it bigger" : len > 6000 ? "Too long" : null;
+        Problem = over ? "Road touches itself (red)" : tight ? "Corner too tight (red)" : steep ? "Hill too steep (red)" : crowded ? "No room for that wall (red)" : thin ? "Broken road needs a longer wall (red)" : cramped != null ? cramped : blocked ? "Object inside a wall (red)" : shut ? "Objects block the road (red)" : len < 250 ? "Too short, make it bigger" : len > 6000 ? "Too long" : null;
 
         if (def.Rows.Count == 0) { int rows = Math.Clamp((int)(len / 160), 2, TrackDef.MaxRows); for (int r = 0; r < rows; r++) RowSpots.Add(P[(int)((r + 0.4f) / rows * n) % n]); }
         else RowSpots.AddRange(def.Rows);
@@ -172,12 +185,39 @@ public sealed class Baked
     /// <summary>The same place seen from the other edge. In a bend the flat map is stretched on the outside and squeezed on the inside, which has to be undone.</summary>
     Vector2 Across(Vector2 p, int i, float lat, int way) { float to = lat + way * 2 * (Def.Half + Side(i, p)), d = Vector2.Dot(p - P[i], T[i]); return P[i] + N[i] * to + T[i] * (d * Math.Clamp((1 - to * Bend[i]) / MathF.Max(0.1f, 1 - lat * Bend[i]), 0.1f, 10)); }
     /// <summary>The same place, written so that it lies next to the other one on the flat map.</summary>
-    public Vector2 Beside(Vector2 p, Vector2 other) { if (!HasWalls || Vector2.DistanceSquared(p, other) < 400) return p; int i = Nearest(p); if (!Tube[i]) return p; float lat = Vector2.Dot(p - P[i], N[i]); var best = p; foreach (var q in new[] { Across(p, i, lat, 1), Across(p, i, lat, -1) }) if (Vector2.DistanceSquared(q, other) < Vector2.DistanceSquared(best, other)) best = q; return best; }
+    public Vector2 Beside(Vector2 p, Vector2 other) { if (!HasWalls || Vector2.DistanceSquared(p, other) < 400) return p; int i = Nearest(p); if (!Tube[i]) return p; float lat = Vector2.Dot(p - P[i], N[i]); var best = p; foreach (var q in new[] { Across(p, i, lat, 1), Across(p, i, lat, -1) }) if (Vector2.DistanceSquared(q, other) < MathF.Min(400, Vector2.DistanceSquared(best, other))) best = q; return best; } // only for cars that really are close to each other: from anywhere else the other edge is no place to be
     public float Tilt(int i, float lat) { int s = lat > 0 ? 1 : 0; return MathF.Abs(lat) <= Def.Half || Wide[i, s] <= 0 ? 0 : Arc((MathF.Abs(lat) - Def.Half) * Squash[i], Curl[i, s]).a; }
     /// <summary>The ceiling has no rim: drive over its edge and you drop.</summary>
     public bool Open(int i, int s) => Tube[i] || Curl[i, s] > 0.95f && Wide[i, s] > Roof - 0.5f;
     /// <summary>Height of the road surface at this place along the track, also beside the road.</summary>
-    public float Level(Vector2 p) { if (Flat) return 0; int i = Nearest(p); return H[i] + Slope[i] * Vector2.Dot(p - P[i], T[i]); }
+    public float Under(Vector2 p) { if (Flat) return 0; int i = Nearest(p); return H[i] + Slope[i] * Vector2.Dot(p - P[i], T[i]); }
+    /// <summary>The same, but far below where the road has broken away.</summary>
+    public float Level(Vector2 p) => Under(p) - (HasHole && Gone(p) ? Pit : 0);
+
+    // Broken road: on these stretches the floor is gone and only the wall is left. Hole says how far the missing part reaches, measured towards the wall.
+    public const float Pit = 30, Foot = 3, Gorge = 96; public bool HasHole; float inward; public float[] Hole = [], Shore = [], Along = [], Cave = []; public int[] HoleSg = [];
+    public bool Broken(int i) => HasHole && Hole[i] > -1e8f;
+    public bool Gone(Vector2 p) { if (!HasHole) return false; int i = Nearest(p); return Hole[i] > -1e8f && Vector2.Dot(p - P[i], N[i]) * HoleSg[i] < Hole[i]; }
+    /// <summary>What has to be added to a height above the surface when going from one place to another changes what lies below.</summary>
+    public float Shift(Vector2 from, Vector2 to) => HasHole ? (Gone(to) ? Pit : 0) - (Gone(from) ? Pit : 0) : 0;
+    /// <summary>Where to put a car that comes back onto the track here, to the right of the middle.</summary>
+    public float Safe(int i) => !Broken(i) ? 0 : HoleSg[i] * (Hole[i] < Def.Half - 4 ? (MathF.Max(Hole[i], -Def.Half) + Def.Half) / 2 : Def.Half + 9);
+    /// <summary>Bare ice on the road: hardly any grip.</summary>
+    public bool[] Icy = []; public bool HasIce;
+    bool Breaks(int[] seg)
+    {
+        Icy = new bool[P.Length]; for (int i = 0; i < Icy.Length; i++) if (seg[i] < Def.Walls.Count && (Def.Walls[seg[i]] & 128) != 0) Icy[i] = HasIce = true;
+        int n = P.Length; float h = Def.Half; bool thin = false; Hole = new float[n]; Shore = new float[n]; Along = new float[n]; Cave = new float[n]; HoleSg = new int[n]; Array.Fill(Hole, -1e9f); Array.Fill(Shore, -1e9f);
+        bool On(int i) { i = (i % n + n) % n; if (seg[i] >= Def.Walls.Count) return false; int w = Def.Walls[seg[i]]; return (w & 64) != 0 && (w & 32) == 0 && (w & 3) is 1 or 2 && (w & 64) != 0; }
+        for (int a = 0; a < n; a++) if (On(a) && !On(a - 1))
+        {   // A barrier leads across the road and up to the wall first, and back down at the end.
+            int m = 0; while (m < n && On(a + m)) m++; int sg = (Def.Walls[seg[a]] & 1) != 0 ? -1 : 1, into = (int)MathF.Min(85 / Step, m * 0.4f), back = (int)MathF.Min(60 / Step, m * 0.3f); float lo = -h - 1.5f, hi = h + Foot; HasHole = true;
+            for (int k = 0; k < m; k++) { int i = (a + k) % n; Hole[i] = Shore[i] = lo + (hi - lo) * MathF.Min(1, MathF.Min((k + 1f) / into, (float)(m - k) / back)); HoleSg[i] = sg; Along[i] = 1; if (Hole[i] > h - 2 && Wide[i, sg > 0 ? 1 : 0] < 8) { thin = true; Bad[i] = true; } }
+            int far = (int)(150 / Step); for (int k = 1; k <= far && k < (n - m) / 2; k++) foreach (int i in new[] { ((a - k) % n + n) % n, (a + m - 1 + k) % n }) if (Hole[i] < -1e8f) { Shore[i] = lo - k * Step * 0.22f; HoleSg[i] = sg; Along[i] = Smooth(1, 0.35f, k / (float)far); }
+        }
+        if (Def.Theme != 4) for (int i = 0; i < n; i++) if (Tube[i]) { int k = 0; while (k * Step < 50 && Tube[(i + k) % n] && Tube[(i - k + n * 2) % n]) k++; Cave[i] = Smooth(0, 45, k * Step); }
+        return thin;
+    }
     /// <summary>Moves something along the surface. The flat map stretches walls on the outside of a bend, so progress there is corrected, and driving straight along a wall follows it round. Returns the turn.</summary>
     public float Glide(ref Vector2 pos, Vector2 vel, float dt)
     {
@@ -213,13 +253,24 @@ public sealed class Baked
     /// <summary>Land height: follows the road and runs out into flat ground. d is the distance to the road's middle line.</summary>
     public float Ground(Vector2 p, out float d)
     {
-        float best = 1e12f, sum = 0, w = 0; for (int i = 0; i < P.Length; i++) { float q = Vector2.DistanceSquared(P[i], p); if (q < best) best = q; float k = 1 / (q * q + 1); sum += H[i] * k; w += k; }
-        d = MathF.Sqrt(best); if (Flat || Def.Theme == 4) return 0; float h = sum / w; return h * (1 - Smooth(Def.Half + 6, Def.Half + 30 + h * 2.2f, d));
+        int z = 0; float best = 1e12f, sum = 0, w = 0; for (int i = 0; i < P.Length; i++) { float q = Vector2.DistanceSquared(P[i], p); if (q < best) { best = q; z = i; } float k = 1 / (q * q + 1); sum += H[i] * k; w += k; }
+        d = MathF.Sqrt(best); if (Flat || Def.Theme == 4) return 0; float h = sum / w, lat = Vector2.Dot(p - P[z], N[z]), run = 30 + MathF.Min(h, 25) * 2.2f + MathF.Max(0, h - 25) * 0.55f; if (Top > 45 && lat * inward < 0) run *= 1.7f; h *= 1 - Smooth(Def.Half + 6, Def.Half + run, d);
+        if (Along[z] > 0)
+        {   // a precipice on the open side, a mountain behind the wall
+            float u = lat * HoleSg[z], v = Shore[z] - 1 - u; h += Along[z] * 30 * Smooth(Def.Half + 9, Def.Half + 50, u) * (1 - Smooth(90, 210, d)); if (v > 0)
+            {   // a gorge: straight down, a narrow floor, and the rock on the other side as high as the road
+                v += Smooth(4, 30, v) * (7 * MathF.Sin(p.X * 0.055f + 1) + 5 * MathF.Sin(p.Y * 0.09f + p.X * 0.03f) + 3 * MathF.Sin(p.X * 0.17f)); float deep = MathF.Max(0, H[z] - Gorge), side = H[z] + 20 + 11 * MathF.Sin(p.X * 0.04f) + 5 * MathF.Sin(p.X * 0.13f + 2) - 0.16f * MathF.Max(0, v - 112), cut = v < 84 ? H[z] + (deep - H[z]) * Smooth(0, 15, v) : deep + (side - deep) * Smooth(84, 112, v);
+                h += (cut - h) * Along[z] * (1 - Smooth(130, 220, v));
+            }
+        }
+        if (Cave[z] > 0) h += Cave[z] * 26 * Smooth(Def.Half + 13, Def.Half + 42, d) * (1 - Smooth(80, 200, d)); return h;
     }
+    /// <summary>The frozen river at the bottom of a gorge.</summary>
+    public float River(Vector2 p) { if (!HasHole) return 0; int z = Nearest(p); float v = Shore[z] - 1 - Vector2.Dot(p - P[z], N[z]) * HoleSg[z]; return v < 14 ? 0 : Smooth(0.6f, 0.9f, Along[z]) * Smooth(16, 24, v) * Smooth(98, 86, v); }
     /// <summary>Height of whatever is under this position, road or land.</summary>
     public float Height(Vector2 p)
     {
-        if (Flat) return 0; int i = Nearest(p); var d = p - P[i]; float lat = MathF.Abs(Vector2.Dot(d, N[i])), at = Vector2.Dot(d, T[i]);
+        if (Flat) return 0; int i = Nearest(p); var d = p - P[i]; if (Broken(i) && Vector2.Dot(d, N[i]) * HoleSg[i] < Hole[i]) return Under(p) - Pit; float lat = MathF.Abs(Vector2.Dot(d, N[i])), at = Vector2.Dot(d, T[i]);
         return lat < Def.Half + (H[i] < -0.5f ? 16 : 1.5f) && MathF.Abs(at) < Step * 2 ? H[i] + Slope[i] * at : Ground(p, out _);
     }
     /// <summary>How far a shot gets before a solid object stops it.</summary>
@@ -271,7 +322,7 @@ public static class Store
     static string File_(string name) => Path.Combine(Dir, name + ".json");
     public static string Tidy(string s) { s = new string(s.Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-' or '_').Take(14).ToArray()).Trim(); return s == "" ? "My map" : s; }
     public static bool Exists(string name) => File.Exists(File_(name)) || BuiltIn(name);
-    public static bool BuiltIn(string name) => name.Equals("Canyon", StringComparison.OrdinalIgnoreCase) || name.Equals("Downtown", StringComparison.OrdinalIgnoreCase) || name.Equals("Oval", StringComparison.OrdinalIgnoreCase) || name.Equals("Glacier", StringComparison.OrdinalIgnoreCase);
+    public static bool BuiltIn(string name) => name.Equals("Canyon", StringComparison.OrdinalIgnoreCase) || name.Equals("Downtown", StringComparison.OrdinalIgnoreCase) || name.Equals("Oval", StringComparison.OrdinalIgnoreCase) || name.Equals("Glacier", StringComparison.OrdinalIgnoreCase) || name.Equals("Summit", StringComparison.OrdinalIgnoreCase);
     public static void Save(TrackDef d) { Directory.CreateDirectory(Dir); File.WriteAllText(File_(d.Name), JsonSerializer.Serialize(d, Opt)); }
     public static List<TrackDef> Saved()
     {
@@ -281,5 +332,5 @@ public static class Store
             catch (Exception e) when (e is IOException or JsonException or FormatException or ArgumentException or NullReferenceException or UnauthorizedAccessException) { }
         return l;
     }
-    public static List<TrackDef> Playable() => [TrackDef.Downtown(), TrackDef.Default(), TrackDef.Glacier(), TrackDef.Oval(), .. Saved().Where(d => new Baked(d).Problem == null)];
+    public static List<TrackDef> Playable() => [TrackDef.Downtown(), TrackDef.Default(), TrackDef.Glacier(), TrackDef.Summit(), TrackDef.Oval(), .. Saved().Where(d => new Baked(d).Problem == null)];
 }

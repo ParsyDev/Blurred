@@ -21,9 +21,9 @@ public sealed class EditModel(TrackDef d)
     }
     public bool Remove(int i) { if (Def.Points.Count <= 4) return false; Mark(); Def.Points.RemoveAt(i); Def.Heights.RemoveAt(i); Def.Walls.RemoveAt(i); return true; }
     public void StartAt(int i) { Mark(); Def.Points = [.. Def.Points.Skip(i), .. Def.Points.Take(i)]; Def.Heights = [.. Def.Heights.Skip(i), .. Def.Heights.Take(i)]; Def.Walls = [.. Def.Walls.Skip(i), .. Def.Walls.Take(i)]; }
-    public void Reverse() { Mark(); Def.Points.Reverse(1, Def.Points.Count - 1); Def.Heights.Reverse(1, Def.Heights.Count - 1); Def.Walls.Reverse(); for (int i = 0; i < Def.Walls.Count; i++) Def.Walls[i] = (byte)((Def.Walls[i] & 1) << 1 | Def.Walls[i] >> 1 & 1 | Def.Walls[i] & 60); }
+    public void Reverse() { Mark(); Def.Points.Reverse(1, Def.Points.Count - 1); Def.Heights.Reverse(1, Def.Heights.Count - 1); Def.Walls.Reverse(); for (int i = 0; i < Def.Walls.Count; i++) Def.Walls[i] = (byte)((Def.Walls[i] & 1) << 1 | Def.Walls[i] >> 1 & 1 | Def.Walls[i] & 252); }
     /// <summary>Walls along the road from this point to the next: none, left, right, both, then the same curling over to a ceiling.</summary>
-    public void NextWall(int i) { Mark(); byte[] all = [0, 1, 2, 3, 9, 10, 5, 6, 7]; Def.Walls[i] = (byte)(all[(Math.Max(0, Array.IndexOf(all, (byte)(Def.Walls[i] & 15))) + 1) % all.Length] | Def.Walls[i] & 48); }
+    public void NextWall(int i) { Mark(); byte[] all = [0, 1, 2, 3, 9, 10, 5, 6, 7]; Def.Walls[i] = (byte)(all[(Math.Max(0, Array.IndexOf(all, (byte)(Def.Walls[i] & 15))) + 1) % all.Length] | Def.Walls[i] & 240); }
     public void Raise(int i, float h) { Def.Heights[i] = Math.Clamp(h, Def.Lowest, TrackDef.MaxHeight); baked = null; }
     public string? ToggleRow(Vector2 p)
     {
@@ -64,7 +64,7 @@ static partial class Program
         if (!typing && !IsKeyDown(KeyboardKey.LeftControl)) { float sp = eDist * 0.9f * dt; eAt += flat * sp * (Ax(KeyboardKey.W, KeyboardKey.Up) - Ax(KeyboardKey.S, KeyboardKey.Down)) + side * sp * (Ax(KeyboardKey.D, KeyboardKey.Right) - Ax(KeyboardKey.A, KeyboardKey.Left)); }
         if (eDrag == Drag.Orbit) { eYaw = Track.Wrap(eYaw + d.X * 0.005f); ePitch = Math.Clamp(ePitch + d.Y * 0.005f, 0.12f, 1.5f); } if (eDrag == Drag.Pan) { float k = eDist * 1.1f / GetScreenHeight(); eAt += side * -d.X * k + flat * d.Y * k / MathF.Max(0.4f, MathF.Sin(ePitch)); }
         float w = GetMouseWheelMove(); if (w != 0 && !typing && Mouse.X > 320) eDist = Math.Clamp(eDist * MathF.Pow(0.87f, w), 18, 1000);
-        eAt = Vector3.Clamp(eAt, new(-TrackDef.Bound, 0, -TrackDef.Bound), new(TrackDef.Bound, 60, TrackDef.Bound)); eAt.Y += (Track.Height(new(eAt.X, eAt.Z)) - eAt.Y) * (1 - MathF.Exp(-8 * dt));
+        eAt = Vector3.Clamp(eAt, new(-TrackDef.Bound, 0, -TrackDef.Bound), new(TrackDef.Bound, TrackDef.MaxHeight + 20, TrackDef.Bound)); eAt.Y += (Track.Height(new(eAt.X, eAt.Z)) - eAt.Y) * (1 - MathF.Exp(-8 * dt));
         eSync -= dt; if (E.B.Hash != Track.Cur.Hash && (eSync <= 0 || eDrag == Drag.None)) { Track.Load(E.Def); eSync = 0.04f; Array.Fill(eView.PadOn, true); }
         Render.Rough = (eDrag is Drag.Move or Drag.Lift) && eMarked && eWhat == What.Point; R.Cam.FovY = 50; R.Cam.Target = eAt; R.Cam.Position = eAt + new Vector3(-flat.X * MathF.Cos(ePitch), MathF.Sin(ePitch), -flat.Z * MathF.Cos(ePitch)) * eDist; R.Cam.Position.Y = MathF.Max(R.Cam.Position.Y, Track.Height(new(R.Cam.Position.X, R.Cam.Position.Z)) + 2); R.ViewSize = Math.Clamp(eDist * 0.95f, 72, 420); R.Picked = eWhat == What.Prop ? eSel : -1;
     }
@@ -144,10 +144,10 @@ static partial class Program
             Stepper("Width", $"{E.Def.Half * 2:0} m", d => { E.Mark(); E.Def.Half = Math.Clamp(E.Def.Half + d, 6, 14); });
             if (eWhat == What.Point && eSel >= 0)
             {
-                Stepper("Height", $"{E.Def.Height(eSel):0.0} m", d => { E.Mark(); E.Raise(eSel, E.Def.Height(eSel) + d); }); if (Button("Wall: " + new[] { "none", "left", "right", "both", "none", "round left, jump", "round right, jump", "round both, jump", "none", "high left", "high right", "high both", "none", "round left, jump", "round right, jump", "round both, jump" }[E.Def.Walls[eSel] & 15], x, y, w, 34)) E.NextWall(eSel); y += 41; if (E.Def.Theme == 4) { if (Button("Inside a mall: " + ((E.Def.Walls[eSel] & 16) != 0 ? "yes" : "no"), x, y, w, 34)) { E.Mark(); E.Def.Walls[eSel] ^= 16; E.Touch(); } y += 41; } if (Button("Round tunnel: " + ((E.Def.Walls[eSel] & 32) != 0 ? "yes" : "no"), x, y, w, 34)) { E.Mark(); E.Def.Walls[eSel] ^= 32; E.Touch(); } y += 41; if (Button("Start here", x, y, h2, 34, eSel > 0)) { E.StartAt(eSel); eSel = 0; } if (Button("Delete", x + 136, y, h2, 34, true, 2)) EditDelete(); y += 44;
+                Stepper("Height", $"{E.Def.Height(eSel):0.0} m", d => { E.Mark(); E.Raise(eSel, E.Def.Height(eSel) + d); }); if (Button("Wall: " + new[] { "none", "left", "right", "both", "none", "round left, jump", "round right, jump", "round both, jump", "none", "high left", "high right", "high both", "none", "round left, jump", "round right, jump", "round both, jump" }[E.Def.Walls[eSel] & 15], x, y, w, 34)) E.NextWall(eSel); y += 41; if (E.Def.Theme == 4) { if (Button("Inside a mall: " + ((E.Def.Walls[eSel] & 16) != 0 ? "yes" : "no"), x, y, w, 34)) { E.Mark(); E.Def.Walls[eSel] ^= 16; E.Touch(); } y += 41; } if (Button("Round tunnel: " + ((E.Def.Walls[eSel] & 32) != 0 ? "yes" : "no"), x, y, w, 34)) { E.Mark(); E.Def.Walls[eSel] ^= 32; E.Touch(); } y += 41; if (E.Def.Theme != 4) { int wb = E.Def.Walls[eSel]; if (Button("Ice: " + ((wb & 128) != 0 ? "yes" : "no"), x, y, h2, 34)) { E.Mark(); E.Def.Walls[eSel] ^= 128; E.Touch(); } if (Button("Broken: " + ((wb & 64) != 0 ? "yes" : "no"), x + 136, y, h2, 34, (wb & 3) is 1 or 2 && (wb & 32) == 0)) { E.Mark(); E.Def.Walls[eSel] ^= 64; E.Touch(); } y += 41; } if (Button("Start here", x, y, h2, 34, eSel > 0)) { E.StartAt(eSel); eSel = 0; } if (Button("Delete", x + 136, y, h2, 34, true, 2)) EditDelete(); y += 44;
             }
             if (Button("Reverse", x, y, h2, 34)) { E.Reverse(); Pick(What.None, -1); } if (Button("Flatten all", x + 136, y, h2, 34)) { E.Mark(); for (int i = 0; i < E.Def.Heights.Count; i++) E.Raise(i, 0); } y += 48;
-            Line("Click the road to add a point", Soft); Line("Drag a point to move it", Soft); Line("Drag its arrow for hills", Soft);
+            if (eWhat != What.Point) { Line("Click the road to add a point", Soft); Line("Drag a point to move it", Soft); Line("Drag its arrow for hills", Soft); }
         }
         else if (eTab == 1)
         {
@@ -170,7 +170,7 @@ static partial class Program
         }
         y = SH - 226; T($"{b.Length:0} m, about {b.Length / 42:0} s per lap", x, y, 16, Soft); T(b.Problem ?? "Ready to race", x, y + 21, 17, b.Problem == null ? Accent : Red); y += 50;
         if (Button("Test drive", x, y, w, 44, b.Problem == null, 1)) { Track.Load(E.Def); testing = true; eBrush = -1; var s = new HostSession(name, 3, false); Set(s, Screen.Game); s.W.StartRace(); return; } y += 52;
-        if (Button(eAsk != "" && eAsk != "back" ? "Overwrite?" : "Save", x, y, h2, 34)) SaveTrack(); if (Button("Open", x + 136, y, h2, 34)) { eOpen = true; eList = [TrackDef.Downtown(), TrackDef.Default(), TrackDef.Glacier(), TrackDef.Oval(), .. Store.Saved()]; return; } y += 41;
+        if (Button(eAsk != "" && eAsk != "back" ? "Overwrite?" : "Save", x, y, h2, 34)) SaveTrack(); if (Button("Open", x + 136, y, h2, 34)) { eOpen = true; eList = [TrackDef.Downtown(), TrackDef.Default(), TrackDef.Glacier(), TrackDef.Summit(), TrackDef.Oval(), .. Store.Saved()]; return; } y += 41;
         if (Button("New", x, y, 82, 34)) OpenEdit(TrackDef.Oval()); if (Button("Undo", x + 90, y, 82, 34)) { E.Undo(); Pick(What.None, -1); } if (Button("Back", x + 180, y, 82, 34, true, 2)) { if (E.Dirty && eAsk != "back") { Note("Not saved yet. Press Back again to leave anyway"); eAsk = "back"; } else { Demo(); return; } }
         Skew(330, SH - 42, 560, 34, Panel, 0.1f); T("Right drag turns the view    Left drag moves it    Wheel zooms    WASD flies", 344, SH - 32, 16, Paper); if (Button("Fit view", SW - 136, 20, 116, 34)) FitView();
         if (!eOpen) return; float ph = 116 + Math.Min(9, eList.Count) * 44, ox = SW / 2 - 20; Rect(0, 0, SW, SH, new(14, 13, 20, 130)); Skew(ox, SH / 2 - ph / 2, 350, ph, new(24, 26, 34, 255), 0.03f); Lean("OPEN", ox + 24, SH / 2 - ph / 2 + 32, 26, Paper); float ly = SH / 2 - ph / 2 + 58;

@@ -19,7 +19,7 @@ public sealed unsafe partial class Render
     readonly List<Puff> puffs = new();
     struct Spark { public Vector3 P, V; public float G, Life, Max, Size, Grav, Stretch; public Color C; }
     struct Shard { public bool Tyre, Burns; public Vector3 P, V, R; public float G, Life, Max, Size; public Color C; }
-    struct Ring { public Vector3 P; public float Age, Max, Size; public Color C; }
+    struct Ring { public Vector3 P, X, Z; /* lies flat unless told otherwise */ public float Age, Max, Size; public Color C; }
     sealed class Trail { public readonly List<(Vector3 p, float t)> Pts = new(); public Color C; public float W, Life; public bool Fed; }
     readonly List<Spark> sparks = new(); readonly List<Shard> shards = new(); readonly List<Ring> rings = new(); readonly List<(Vector3 p, Vector3 x, Vector3 z, float size, float born)> soot = new(); Mesh looseTyre;
     readonly List<Bullet> bullets = new(); readonly float[] domeHit = new float[256]; readonly Dictionary<int, Trail> trails = new();
@@ -131,34 +131,36 @@ public sealed unsafe partial class Render
         if (city) { } else if (even) b.Quad(new(-1800, -0.08f, -1800), new(-1800, -0.08f, 1800), new(1800, -0.08f, 1800), new(1800, -0.08f, -1800), dirt);
         else
         {
-            var y = new float[gx, gz]; var near = new bool[gx, gz]; var pond = new float[gx, gz]; Parallel.For(0, gx, i => { for (int k = 0; k < gz; k++) { var at = lo + new Vector2(i, k) * cell; float land = tk.Ground(at, out float d); if (Theme == 1) pond[i, k] = Pond(at, land) * Ease(h + 4, h + 9, d) * Ease(0.5f, 0, MathF.Abs(Relief(tk, at, d)) - 1.2f); y[i, k] = land - 0.08f + Relief(tk, at, d) * Ease(0, 12, MathF.Min(Math.Min(i, gx - 1 - i), Math.Min(k, gz - 1 - k))) * (1 - 0.85f * pond[i, k]); near[i, k] = d < h + cell * 0.8f; if (i == 0 || k == 0 || i == gx - 1 || k == gz - 1) y[i, k] = -0.08f; } });
+            var y = new float[gx, gz]; var near = new bool[gx, gz]; var pond = new float[gx, gz]; Parallel.For(0, gx, i => { for (int k = 0; k < gz; k++) { var at = lo + new Vector2(i, k) * cell; float land = tk.Ground(at, out float d); if (Theme == 1) pond[i, k] = Lake(tk, at, land) * Ease(h + 4, h + 9, d) * (tk.Along[tk.Nearest(at)] > 0.5f ? 1 : Ease(0.5f, 0, MathF.Abs(Relief(tk, at, d)) - 1.2f)); y[i, k] = land - 0.08f + Relief(tk, at, d) * Ease(0, 12, MathF.Min(Math.Min(i, gx - 1 - i), Math.Min(k, gz - 1 - k))) * (1 - 0.85f * pond[i, k]); near[i, k] = d < h + cell * 0.8f; if (i == 0 || k == 0 || i == gx - 1 || k == gz - 1) y[i, k] = -0.08f; } });
             Vector3 G(int i, int k) => new(lo.X + i * cell, y[i, k] - (near[i, k] ? 2.2f : 0), lo.Y + k * cell); Vector3 M(int i, int k) { float X(int a, int c) => y[Math.Clamp(a, 0, gx - 1), Math.Clamp(c, 0, gz - 1)]; return Vector3.Normalize(new(X(i - 1, k) - X(i + 1, k), 2 * cell, X(i, k - 1) - X(i, k + 1))); }
             for (int i = 0; i < gx - 1; i++) for (int k = 0; k < gz - 1; k++) foreach (var (a, c) in new[] { (0, 0), (0, 1), (1, 1), (0, 0), (1, 1), (1, 0) }) b.Vert(G(i + a, k + c), M(i + a, k + c), Theme == 1 ? new Color((byte)(pond[i + a, k + c] * 255), dirt.G, dirt.B, dirt.A) : dirt);
             float x0 = lo.X, x1 = lo.X + (gx - 1) * cell, z0 = lo.Y, z1 = lo.Y + (gz - 1) * cell; void Far(float a, float c, float d, float e) => b.Quad(new(a, -0.08f, c), new(a, -0.08f, e), new(d, -0.08f, e), new(d, -0.08f, c), dirt); Far(-1800, -1800, 1800, z0); Far(-1800, z1, 1800, 1800); Far(-1800, z0, x0, z1); Far(x1, z0, 1800, z1);
         }
         Vector3 V(int i, float l, float y) { i %= n; var p = Track.P[i] + Track.N[i] * l; return new(p.X, y + tk.H[i], p.Y); } var outer = new float[n, 2]; if (!even && !city) Parallel.For(0, n, i => { for (int s = 0; s < 2; s++) outer[i, s] = tk.Ground(Track.P[i] + Track.N[i] * (s * 2 - 1) * (h + 7), out _) - 0.14f; });
+        if (!Rough && !city) { if (tk.HasHole) Precipice(b, tk); if (Theme == 1) Caves(b, tk); if (Theme == 1 && tk.Top > 45) Massif(b, tk); } float Rim(int z, int s) { z %= n; return tk.Broken(z) && tk.HoleSg[z] != s ? -tk.Hole[z] : h; } float Lo(int z) => -MathF.Min(h, MathF.Max(-h, Rim(z, -1))); float Hi(int z) => MathF.Min(h, MathF.Max(-h, Rim(z, 1)));
         for (int i = 0; i < n; i++)
         {
-            if ((city || Wild) && !tk.Mall[i] && !(Edit && tk.Bad[i])) Mapped(b, V(i, -h, 0), V(i, h, 0), V(i + 1, h, 0), V(i + 1, -h, 0), Vector3.Normalize(Vector3.Cross(V(i, h, 0) - V(i, -h, 0), V(i + 1, -h, 0) - V(i, -h, 0))) is var rn && rn.Y < 0 ? -rn : rn, (0, i % 8 / 8f), (1, i % 8 / 8f), (1, (i % 8 + 1) / 8f), (0, (i % 8 + 1) / 8f), 0, 241); else b.Quad(V(i, -h, 0), V(i, h, 0), V(i + 1, h, 0), V(i + 1, -h, 0), Edit && tk.Bad[i] ? red : tk.Mall[i] ? new Color(214, 217, 222, 240) : road); foreach (int s in new[] { -1, 1 }) { float a = s * (h - 0.95f), c = s * (h - 0.7f); b.Quad(V(i, MathF.Min(a, c), 0.02f), V(i, MathF.Max(a, c), 0.02f), V(i + 1, MathF.Max(a, c), 0.02f), V(i + 1, MathF.Min(a, c), 0.02f), tk.Mall[i] ? new Color(92, 112, 140, 255) : new Color(226, 232, 242, 255)); }
+            bool gone = tk.Broken(i) && tk.Broken((i + 1) % n); if (gone) { float l0 = Lo(i), r0 = Hi(i), l1 = Lo(i + 1), r1 = Hi(i + 1); if (r0 - l0 > 0.01f || r1 - l1 > 0.01f) { (float, float) U(float l, int k) => ((l + h) / (2 * h), (i % 8 + k) / 8f); Mapped(b, V(i, l0, 0), V(i, r0, 0), V(i + 1, r1, 0), V(i + 1, l1, 0), Vector3.Normalize(new(-Track.T[i].X * tk.Slope[i], 1, -Track.T[i].Y * tk.Slope[i])), U(l0, 0), U(r0, 0), U(r1, 1), U(l1, 1), (byte)(tk.Icy[i] ? 255 : 0), 241); } } else
+            if ((city || Wild) && !tk.Mall[i] && !(Edit && tk.Bad[i])) Mapped(b, V(i, -h, 0), V(i, h, 0), V(i + 1, h, 0), V(i + 1, -h, 0), Vector3.Normalize(Vector3.Cross(V(i, h, 0) - V(i, -h, 0), V(i + 1, -h, 0) - V(i, -h, 0))) is var rn && rn.Y < 0 ? -rn : rn, (0, i % 8 / 8f), (1, i % 8 / 8f), (1, (i % 8 + 1) / 8f), (0, (i % 8 + 1) / 8f), (byte)(tk.Icy[i] ? 255 : 0), 241); else b.Quad(V(i, -h, 0), V(i, h, 0), V(i + 1, h, 0), V(i + 1, -h, 0), Edit && tk.Bad[i] ? red : tk.Mall[i] ? new Color(214, 217, 222, 240) : road); foreach (int s in new[] { -1, 1 }) { if (gone && tk.Hole[i] > (tk.HoleSg[i] == s ? h - 1 : -h)) continue; float a = s * (h - 0.95f), c = s * (h - 0.7f); b.Quad(V(i, MathF.Min(a, c), 0.02f), V(i, MathF.Max(a, c), 0.02f), V(i + 1, MathF.Max(a, c), 0.02f), V(i + 1, MathF.Min(a, c), 0.02f), tk.Mall[i] ? new Color(92, 112, 140, 255) : new Color(226, 232, 242, 255)); }
             foreach (int s in new[] { -1, 1 })
             {
                 float w0 = tk.Way(i, (s + 1) / 2), w1 = tk.Way((i + 1) % n, (s + 1) / 2); if (MathF.Max(w0, w1) > 0.25f) WallPiece(b, i, s, w0, w1);
-                float x = s * (h + 0.35f); bool curve = MathF.Abs(Track.Bend[i]) > 0.014f; int seg = i / 2; Vector3 p = V(i, x, 0.35f), q = V(i + 1, x, 0.35f), d = q - p; if (d.Length() < 0.01f) continue;
+                float x = s * (h + 0.35f); bool curve = MathF.Abs(Track.Bend[i]) > 0.014f, open = gone && tk.HoleSg[i] != s; if (open && tk.Hole[i] > h - 2) continue; int seg = i / 2; Vector3 p = V(i, x, 0.35f), q = V(i + 1, x, 0.35f), d = q - p; if (d.Length() < 0.01f) continue;
                 if (city) { int j = (i + 1) % n; if (MathF.Max(tk.H[i], tk.H[j]) > 0.02f) { float ex = s * (h + 0.7f); Vector3 a = V(i, ex, 0.12f), c = V(j, ex, 0.12f), nn = new(Track.N[i].X * s, 0, Track.N[i].Y * s); Flat(b, a, c, c with { Y = -0.1f }, a with { Y = -0.1f }, nn, Concrete); Flat(b, V(i, s * h, 0.12f), V(j, s * h, 0.12f), c, a, Vector3.UnitY, White); } else if (MathF.Min(tk.H[i], tk.H[j]) < -0.02f && !(tk.Tube[i] && tk.Tube[j])) Trench(b, tk, i, j, s); if (tk.Mall[i]) continue; }
-                else if (!even) { int j = (i + 1) % n, e = (s + 1) / 2; Vector3 a = V(i, x, -0.02f), c = V(j, x, -0.02f), f = V(i, s * (h + 7), 0) with { Y = outer[i, e] }, g1 = V(j, s * (h + 7), 0) with { Y = outer[j, e] }; if (s > 0) b.Quad(a, f, g1, c, dirt); else b.Quad(f, a, c, g1, dirt); }
+                else if (!even && !open && !(gone && tk.Hole[i] > h - 1.5f)) { int j = (i + 1) % n, e = (s + 1) / 2; Vector3 a = V(i, x, -0.02f), c = V(j, x, -0.02f), f = V(i, s * (h + 7), 0) with { Y = outer[i, e] }, g1 = V(j, s * (h + 7), 0) with { Y = outer[j, e] }; if (s > 0) b.Quad(a, f, g1, c, dirt); else b.Quad(f, a, c, g1, dirt); }
                 if (MathF.Max(w0, w1) > 0.25f && !(w0 > 8 && w1 <= 0)) continue;
                 if (tk.Rail[i, (s + 1) / 2]) { float e0 = s * (h - 1.5f), e1 = s * (h - 0.2f); if (i % 2 == 0) b.Quad(V(i, MathF.Min(e0, e1), 0.03f), V(i, MathF.Max(e0, e1), 0.03f), V(i + 1, MathF.Max(e0, e1), 0.03f), V(i + 1, MathF.Min(e0, e1), 0.03f), new Color(255, 196, 40, 150)); } // marks on the road show how close you have to be
                 // Crash barrier: a folded steel beam on posts. Only boost rails glow.
-                bool gold = tk.Rail[i, (s + 1) / 2]; var steel = gold ? new Color(255, 196, 40, 150) : new Color(168, 175, 186, 131); Vector3 B(int z, int k) => V(z, s * (h + beam[k].X), beam[k].Y);
+                bool gold = tk.Rail[i, (s + 1) / 2]; var steel = gold ? new Color(255, 196, 40, 150) : new Color(168, 175, 186, 131); Vector3 B(int z, int k) => V(z, s * ((open ? Rim(z, s) : h) + beam[k].X), beam[k].Y);
                 for (int k = 0; k < beam.Length - 1; k++)
                 {   // pressed steel: the folds are rounded, so the light runs across them
                     Vector3 Nb(int z, int q) { var t = beam[Math.Min(q + 1, beam.Length - 1)] - beam[Math.Max(q - 1, 0)]; var nn = Track.N[z % n]; return Vector3.Normalize(new Vector3(nn.X, 0, nn.Y) * (-s * MathF.Abs(t.Y)) + Vector3.UnitY * (t.X * MathF.Sign(t.Y))); }
                     var (a, c, e, f) = (B(i, k), B(i, k + 1), B(i + 1, k + 1), B(i + 1, k)); var (na, nc, ne, nf) = (Nb(i, k), Nb(i, k + 1), Nb(i + 1, k + 1), Nb(i + 1, k)); bool turn = Vector3.Dot(Vector3.Cross(f - a, e - a), na) < 0;
                     void T(float side, params (Vector3 p, Vector3 n)[] v) { if (turn == side > 0) (v[1], v[2]) = (v[2], v[1]); foreach (var q in v) b.Vert(q.p, q.n * side, steel); } foreach (float side in new[] { 1f, -1f }) { T(side, (a, na), (f, nf), (e, ne)); T(side, (a, na), (e, ne), (c, nc)); }
                 }
-                if (i % 2 == 0) b.Lathe(V(i, s * (h + 0.34f), -0.2f), [new(0.075f, 0), new(0.075f, 1.2f), new(0.05f, 1.245f), new(0, 1.25f)], 10, new Color(124, 130, 142, 130));
+                if (i % 2 == 0) b.Lathe(V(i, s * ((open ? Rim(i, s) : h) + 0.34f), -0.2f), [new(0.075f, 0), new(0.075f, 1.2f), new(0.05f, 1.245f), new(0, 1.25f)], 10, new Color(124, 130, 142, 130));
             }
-            if (i % 6 == 0 && !tk.Mall[i]) b.Box(V(i, 0, 0), Vector3.Normalize(V(i + 1, 0, 0) - V(i, 0, 0)), new(2.2f, 0.05f, 0.25f), new Color(200, 204, 220, 255));
+            if (i % 6 == 0 && !tk.Mall[i] && !(gone && tk.Hole[i] > -2)) b.Box(V(i, 0, 0), Vector3.Normalize(V(i + 1, 0, 0) - V(i, 0, 0)), new(2.2f, 0.05f, 0.25f), new Color(200, 204, 220, 255));
         }
         Vector2 o = Track.P[0], f0 = Track.T[0], r = Track.N[0]; var f3 = Vector3.Normalize(new Vector3(f0.X, tk.Slope[0], f0.Y)); Vector3 L(float a, float s, float y) { var p = o + f0 * a + r * s; return new(p.X, y + tk.H[0] + tk.Slope[0] * a, p.Y); }
         int cells = (int)(2 * h / 1.5f); float cw = 2 * h / cells;
@@ -182,7 +184,7 @@ public sealed unsafe partial class Render
         {   int e0 = w0 > 0 ? i : j;   // cut off in mid-air: a thin bright edge shows where the jump starts
             for (int k = 0; k < M; k++) { var (p, u, _) = At(e0, k); var (q, u2, _) = At(e0, k + 1); b.Box((p + q) / 2 - (u + u2) * 0.1f, Vector3.Normalize(q - p), new(Vector3.Distance(p, q) + 0.05f, 0.3f, 0.3f), city ? CityWhite : new Color(104, 200, 255, 150)); } return;
         }
-        (Vector3 p, Vector3 u, float o) At(int q, int k) { float o = (q == i ? w0 : w1) * k / M; var f = tk.Wall(q, q, 0, o, s); return (f.Pos, f.Up, o); }
+        (Vector3 p, Vector3 u, float o) At(int q, int k) { float o0 = tk.Broken(q) && tk.HoleSg[q] == s ? Math.Clamp(tk.Hole[q] - Track.Half, 0, Baked.Foot) : 0, o = o0 + ((q == i ? w0 : w1) - o0) * k / M; var f = tk.Wall(q, q, 0, o, s); return (f.Pos, f.Up, o); }
         for (int k = 0; k < M; k++)
         {
             var c = new[] { At(i, k), At(i, k + 1), At(j, k + 1), At(j, k) }; Color Tone(int z) => tube ? new((byte)Math.Min(255, (i % 8 + (z < 2 ? 0 : 1)) * 32), (byte)MathF.Min(255, c[z].o * 7), (byte)0, (byte)183) : city ? new((byte)Math.Min(255, (i % 8 + (z < 2 ? 0 : 1)) * 32), (byte)MathF.Min(255, c[z].o * 9), (byte)(tk.Mall[i] ? 255 : 0), (byte)181) : new((byte)((z < 2 ? i : i + 1) % 2 * 255), (byte)MathF.Min(255, c[z].o * 9), (byte)0, (byte)180);
@@ -296,7 +298,7 @@ public sealed unsafe partial class Render
     /// <summary>A point above the road or ground at this place.</summary>
     /// <summary>The same for something on or around a car, also while it flies.</summary>
     /// <summary>A point on a vehicle in its own measures. On the motorcycle it leans into the curve along with everything else.</summary>
-    Vector3 Spot(CarView c, int i, float x, float y, float z) { if (c.S.Kind == CarKind.Bike) (y, z) = (y * MathF.Cos(lean[i]) - z * MathF.Sin(lean[i]), z * MathF.Cos(lean[i]) + y * MathF.Sin(lean[i])); var f = new Vector2(MathF.Cos(c.Yaw), MathF.Sin(c.Yaw)); return On(c, c.Pos + f * x + new Vector2(-f.Y, f.X) * z, y); }
+    Vector3 Spot(CarView c, int i, float x, float y, float z) { float sz = c.S.Size; x *= sz; y *= sz; z *= sz; if (c.S.Kind == CarKind.Bike) (y, z) = (y * MathF.Cos(lean[i]) - z * MathF.Sin(lean[i]), z * MathF.Cos(lean[i]) + y * MathF.Sin(lean[i])); var f = new Vector2(MathF.Cos(c.Yaw), MathF.Sin(c.Yaw)); return On(c, c.Pos + f * x + new Vector2(-f.Y, f.X) * z, y); }
     Vector3 On(CarView c, Vector2 p, float y = 0) { if (Showroom || c.S.Air <= 0) return On(p, y); var s = c.Seat(); return s.Pos + s.Dir(p - c.Pos) + s.Up * y; }
     Vector3 On(Vector2 p, float y = 0) { if (Showroom) return new(p.X, y, p.Y); var s = Track.Fold(p); return s.Pos + s.Up * y; }
     /// <summary>A direction on the map as a real one at this place, up the wall if there is one.</summary>
@@ -344,6 +346,13 @@ public sealed unsafe partial class Render
             case Ev.Ult: rings.Add(new Ring { P = On(e.Pos, 0.2f), Max = 0.5f, Size = 9, C = new(200, 240, 255, 255) }); Sparks(On(e.Pos, 0.8f), 46, 11, 0.4f, 0.7f, new(190, 236, 255, 255), 6, At(v.Cars[Math.Min((int)e.A, 7)].S.Vel * 0.6f)); if (e.A == v.Me) kick = 8; break;
             case Ev.Oil: for (int i = 0; i < 26; i++) { var d = Rnd() * 4; Shards(On(e.Pos, 0.4f), 1, 3.5f, 0.17f, () => new Color(16, 16, 20, 255), d); } break;
             case Ev.Metal: rings.Add(new Ring { P = On(e.Pos, 0.3f), Max = 0.45f, Size = 8, C = new(225, 232, 245, 255) }); Sparks(On(e.Pos, 1), 40, 11, 0.3f, 0.6f, new(235, 240, 250, 255), 9, Way(e.Pos, v.Cars[Math.Min((int)e.A, 7)].S.Vel * 0.7f)); if (e.A == v.Me) { kick = 9; shake = MathF.Max(shake, 0.4f); } break;
+            case Ev.Big: rings.Add(new Ring { P = On(e.Pos, 0.3f), Max = 0.5f, Size = 9, C = new(255, 190, 90, 255) }); Sparks(On(e.Pos, 1), 36, 9, 0.35f, 0.6f, new(255, 205, 120, 255), 5, Way(e.Pos, v.Cars[Math.Min((int)e.A, 7)].S.Vel * 0.8f)); if (e.A == v.Me) { kick = -6; shake = MathF.Max(shake, 0.3f); } break;
+            case Ev.Wave:
+            {   // it runs along the road, with the dust it throws up
+                var g = Track.Fold(e.Pos); var tone = new Color(150, 190, 255, 255); var mid = g.Pos + g.Up * 0.25f; foreach (var (big, max) in new[] { (World.WaveReach, 0.55f), (World.WaveReach * 0.72f, 0.42f), (World.WaveReach * 0.4f, 0.3f) }) rings.Add(new Ring { P = mid, X = g.T3, Z = g.N3, Max = max, Size = big, C = tone });
+                for (int i = 0; i < 44; i++) { float a = i * MathF.Tau / 44 + rng.NextSingle() * 0.1f; var d = g.T3 * MathF.Cos(a) + g.N3 * MathF.Sin(a); Sparks(mid + d * 1.8f, 1, 1.5f, 0.30f, 0.45f, tone, 2, d * (24 + 8 * rng.NextSingle()) + g.Up * 2, 0.10f); if (i % 2 == 0 && puffs.Count < 600) { float l = 0.7f + 0.4f * rng.NextSingle(); puffs.Add(new Puff { P = mid + d * 2.4f, V = d * (15 + 6 * rng.NextSingle()) + g.Up * 1.2f, Life = l, Max = l, Size = 1.5f + rng.NextSingle(), Dark = 0.1f, Thin = 0.5f, Seed = rng.Next(200) }); } }
+                blasts.Add(new Blast { P = mid + g.Up * 0.5f, C = new(0.55f, 0.72f, 1), Max = 0.35f, Power = 9 }); Near(e.Pos, v, 1); if (e.A == v.Me) { shake = MathF.Max(shake, 0.7f); kick = 9; } break;
+            }
             case Ev.Dome: rings.Add(new Ring { P = On(e.Pos, 0.2f), Max = 0.4f, Size = 5.5f, C = Ui.Accent }); Sparks(On(e.Pos, 1), 16, 8, 0.35f, 0.5f, Ui.Accent, 4); break;
             case Ev.Block: domeHit[e.B] = 1; Sparks(On(e.Pos, 1.2f), 7, 8, 0.28f, 0.3f, Ui.Accent); break;
             case Ev.Pop: rings.Add(new Ring { P = On(e.Pos, 0.3f), Max = 0.4f, Size = 6.5f, C = Ui.Accent }); for (int i = 0; i < 60; i++) { float a = rng.NextSingle() * MathF.Tau, u = rng.NextSingle(); var q = new Vector3(MathF.Cos(a) * MathF.Sqrt(1 - u * u), u, MathF.Sin(a) * MathF.Sqrt(1 - u * u)); Sparks(On(e.Pos) + q * Dome.Radius, 1, 1.5f, 0.4f, 0.5f, Ui.Accent, 9, q * 5); } break;
@@ -433,7 +442,7 @@ public sealed unsafe partial class Render
             squat[i] += ((s.Boosting ? 1 : 0) - squat[i]) * (1 - MathF.Exp(-9 * dt));
             if (s.Hp < 40 && puffs.Count < 320 && rng.NextSingle() < dt * (s.Hp < 20 ? 42 : 26))
             {   // a damaged engine smokes out of the gap behind the bonnet
-                float l = 0.75f + rng.NextSingle() * 0.5f, x = 1.35f; puffs.Add(new Puff { P = On(c, c.Pos + f * x + r * (rng.NextSingle() - 0.5f) * 0.9f, CarModel.Forms[s.Kind].Top(x) + 0.12f), V = Way(c.Pos, s.Vel * 0.86f) + new Vector3(0, 1.9f, 0) + Rnd() * 0.5f, Life = l, Max = l, Size = 0.9f + rng.NextSingle() * 0.5f, Dark = s.Hp < 20 ? 1 : 0.35f, Seed = rng.Next(200) });
+                float l = 0.75f + rng.NextSingle() * 0.5f, x = 1.35f; puffs.Add(new Puff { P = On(c, c.Pos + f * (x * s.Size) + r * (rng.NextSingle() - 0.5f) * 0.9f, CarModel.Forms[s.Kind].Top(x) * s.Size + 0.12f), V = Way(c.Pos, s.Vel * 0.86f) + new Vector3(0, 1.9f, 0) + Rnd() * 0.5f, Life = l, Max = l, Size = 0.9f + rng.NextSingle() * 0.5f, Dark = s.Hp < 20 ? 1 : 0.35f, Seed = rng.Next(200) });
             }
         }
         Draughts(v, dt); foreach (var q in v.Ices) if (q.Fire && rng.NextSingle() < dt * 2.5f && Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) < 90) Sparks(On(q.Pos + new Vector2(rng.NextSingle() - 0.5f, rng.NextSingle() - 0.5f) * 3, 0.4f), 1, 1.2f, 0.10f, 0.7f, Hot, -3, new Vector3(0, 2, 0), 0.05f); // embers
@@ -511,15 +520,19 @@ public sealed unsafe partial class Render
         // On a wall the view leans along with the car, but only part of the way, so the horizon still helps.
         camUp = Vector3.Normalize(Vector3.Lerp(camUp, sf.Up with { X = flat > 0.99f ? 0 : sf.Up.X, Z = flat > 0.99f ? 0 : sf.Up.Z }, 1 - MathF.Exp(-7 * dt))); var high = LeanTo(camUp, 0.62f); Cam.Up = LeanTo(camUp, 0.36f);
         Cam.FovY += (60 + sp * 0.24f + boostAmt * 12 + m.S.Draft * 7 - Cam.FovY) * (1 - MathF.Exp(-5 * dt));
-        var j = new Vector3(MathF.Sin(time * 71), MathF.Sin(time * 83), MathF.Sin(time * 59)) * shake * 0.45f; float small = m.S.Kind == CarKind.Bike ? 0.72f : 1, dist = 8.6f * small - kick * 0.12f + padPull * 3.4f; padWant += ((m.S.Boost > 0 ? 1 : m.S.Boosting ? 0.45f : m.S.Hook == 2 ? 0.8f : 0) - padWant) * (1 - MathF.Exp(-6 * dt)); padPull += (padWant - padPull) * (1 - MathF.Exp(-5 * dt));
+        var j = new Vector3(MathF.Sin(time * 71), MathF.Sin(time * 83), MathF.Sin(time * 59)) * shake * 0.45f; float small = m.S.Kind == CarKind.Bike ? 0.72f : 1, dist = 8.6f * small * (1 + 0.55f * m.S.Grown) - kick * 0.12f + padPull * 3.4f; padWant += ((m.S.Boost > 0 ? 1 : m.S.Boosting ? 0.45f : m.S.Hook == 2 ? 0.8f : 0) - padWant) * (1 - MathF.Exp(-6 * dt)); padPull += (padWant - padPull) * (1 - MathF.Exp(-5 * dt));
         // The view has a little weight: it falls back under power, closes up under braking and looks into the bend. All slow and soft, never a jolt.
         float gas1 = Math.Clamp(springs[id].Acc * 0.030f, -1.0f, 0.75f), bend = m.S.Air > 0 || back || m.S.Spin > 0 ? 0 : Math.Clamp(m.S.YawRate * sp / 85, -1, 1); camGas += (gas1 - camGas) * (1 - MathF.Exp(-3.0f * dt)); camBend0 += (bend - camBend0) * (1 - MathF.Exp(-6 * dt)); camBend += (camBend0 - camBend) * (1 - MathF.Exp(-6 * dt)); dist += camGas; // a boost pad lets the view glide back and return just as gently
         if (First && !back)
         {   // From just above the bonnet: the whole world leans with the car.
             float fy = m.Yaw + Track.Wrap(camYaw - m.Yaw) * 0.35f + LookYaw; var ahead3 = sf.Dir(new(MathF.Cos(fy), MathF.Sin(fy))); var nose = sf.Dir(m.S.Fwd); firstUp = Vector3.Normalize(Vector3.Lerp(firstUp, sf.Up, 1 - MathF.Exp(-16 * dt))); float roll = Math.Clamp(m.S.YawRate * sp * 0.0012f, -0.06f, 0.06f); var form = CarModel.Forms[m.S.Kind];
-            Cam.FovY += (78 + sp * 0.16f + boostAmt * 8 - Cam.FovY) * (1 - MathF.Exp(-8 * dt)); Cam.Position = sf.Pos + nose * form.EyeX + sf.Up * ((form.EyeY > 0 ? form.EyeY : form.Top(form.EyeX) + 0.20f) + m.S.Lift * Rise) + j * 0.25f; Cam.Target = Cam.Position + ahead3 * 10 + firstUp * (-0.35f - LookPitch * 8); Cam.Up = Vector3.Normalize(firstUp + Vector3.Cross(firstUp, ahead3) * roll); return;
+            Cam.FovY += (78 + sp * 0.16f + boostAmt * 8 - Cam.FovY) * (1 - MathF.Exp(-8 * dt)); Cam.Position = sf.Pos + nose * (form.EyeX * m.S.Size) + sf.Up * ((form.EyeY > 0 ? form.EyeY : form.Top(form.EyeX) + 0.20f) * m.S.Size + m.S.Lift * Rise) + j * 0.25f; Cam.Target = Cam.Position + ahead3 * 10 + firstUp * (-0.35f - LookPitch * 8); Cam.Up = Vector3.Normalize(firstUp + Vector3.Cross(firstUp, ahead3) * roll); return;
         }
-        Cam.Position = p - d * dist + high * (4.3f * (small < 1 ? 0.80f : 1) + padPull * 0.9f + LookPitch * 7 + m.S.Lift * 1.1f) + j; if (flat > 0 && m.S.Air <= 0) Inside(m.Pos, flat); Cam.Position.Y = MathF.Max(Cam.Position.Y, Track.Height(new(Cam.Position.X, Cam.Position.Z)) + 1.6f); Cam.Target = p + d * 7 + high * (0.9f + ahead - LookPitch * 4) + j * 0.5f; if (!back) { var side = Vector3.Normalize(Vector3.Cross(d, high)); Cam.Target += side * (camBend * 1.5f); Cam.Up = Vector3.Normalize(Cam.Up + side * (camBend * 0.042f)); }
+        Cam.Position = p - d * dist + high * (4.3f * (small < 1 ? 0.80f : 1) * (1 + 0.5f * m.S.Grown) + padPull * 0.9f + LookPitch * 7 + m.S.Lift * 1.1f) + j; camIn += ((m.S.Air <= 0 ? 1 : 0) - camIn) * (1 - MathF.Exp(-7 * dt)); if (flat > 0) Inside(m.Pos, flat * camIn); Cam.Position.Y = MathF.Max(Cam.Position.Y, Track.Height(new(Cam.Position.X, Cam.Position.Z)) + 1.6f); Cam.Target = p + d * 7 + high * (0.9f + ahead - LookPitch * 4) + j * 0.5f; {   // over the gorge the view tips towards the drop, so that one sees what there is to fall into
+            var tk = Track.Cur; int z = tk.Nearest(m.Pos); bool over = tk.HasHole && !back && (tk.Broken(z) || tk.Broken((z + 8) % tk.P.Length)); camDrop += ((over ? 1 : 0) - camDrop) * (1 - MathF.Exp(-2.5f * dt)); if (over) camDropN = tk.N[z] * -tk.HoleSg[z];
+            if (camDrop > 0.01f) { Cam.Position += new Vector3(camDropN.X * 1.5f, 1.2f, camDropN.Y * 1.5f) * camDrop; Cam.Target += new Vector3(camDropN.X * 2.6f, -2.6f, camDropN.Y * 2.6f) * camDrop; }
+        }
+        if (!back) { var side = Vector3.Normalize(Vector3.Cross(d, high)); Cam.Target += side * (camBend * 1.5f); Cam.Up = Vector3.Normalize(Cam.Up + side * (camBend * 0.042f)); }
     }
     /// <summary>Keeps the view on the road side of the crash barrier, however far the car swings round.</summary>
     void Inside(Vector2 car, float part)
@@ -532,7 +545,7 @@ public sealed unsafe partial class Render
     {
         float a = MathF.Acos(Math.Clamp(up.Y, -1, 1)); if (a < 0.01f) return Vector3.UnitY; float x = Math.Clamp((a - 1.4f) / 1.2f, 0, 1); part += (1 - part) * x * x * (3 - 2 * x); var side = new Vector3(up.X, 0, up.Z); if (part > 0.999f || side.Length() < 0.02f) return up; side = Vector3.Normalize(side); return Vector3.UnitY * MathF.Cos(a * part) + side * MathF.Sin(a * part);
     }
-    float padWant, padPull; bool rearPass, camAir; Surf camSeat; Vector3 camUp = Vector3.UnitY, firstUp = Vector3.UnitY; public bool First;
+    float camDrop; Vector2 camDropN; float camIn = 1, padWant, padPull; bool rearPass, camAir; Surf camSeat; Vector3 camUp = Vector3.UnitY, firstUp = Vector3.UnitY; public bool First;
 
     // ---- drawing ----
     /// <summary>Draws and blurs the light sources. Call before BeginDrawing.</summary>
@@ -643,7 +656,7 @@ public sealed unsafe partial class Render
         {
             if (!v.Cars[d.Owner].On || !v.Cars[d.Owner].S.Alive) continue;
             float pop = d.Age < 0.35f ? 1 - MathF.Pow(1 - d.Age / 0.35f, 3) : 1, left = MathF.Min((Dome.Life - d.Age) / 2.5f, d.Hp / 45), a = left < 1 ? 0.55f + 0.45f * MathF.Sin(time * 22) : 1; Set(fxMesh, "age", domeHit[d.Id & 255]); fxMat.Maps[(int)MaterialMapIndex.Albedo].Color = A(Color.White, a);
-            DrawMesh(ball, fxMat, Matrix4x4.Transpose(Matrix4x4.CreateScale(Dome.Radius * pop, Dome.Radius * 0.8f * pop, Dome.Radius * pop) * Matrix4x4.CreateTranslation(On(v.Cars[d.Owner], v.Cars[d.Owner].Pos, 0.02f))));
+            DrawMesh(ball, fxMat, Matrix4x4.Transpose(Matrix4x4.CreateScale(Dome.Radius * pop * (1 + 0.5f * v.Cars[d.Owner].S.Grown), Dome.Radius * 0.8f * pop * (1 + 0.5f * v.Cars[d.Owner].S.Grown), Dome.Radius * pop * (1 + 0.5f * v.Cars[d.Owner].S.Grown)) * Matrix4x4.CreateTranslation(On(v.Cars[d.Owner], v.Cars[d.Owner].Pos, 0.02f))));
         }
         fxMat.Maps[(int)MaterialMapIndex.Albedo].Color = Color.White;
         Batch(0, () =>
@@ -695,7 +708,7 @@ public sealed unsafe partial class Render
             });
         }
         LampGlow(right, up);
-        Batch(2, () => { foreach (var b in rings) { float a = b.Age / b.Max, s = b.Size * (1 - MathF.Pow(1 - a, 3)) * 1.25f; Quad(b.P, Vector3.UnitX * s, Vector3.UnitZ * s, A(b.C, (1 - a) * (glowPass ? 0.25f : 0.75f))); } });
+        Batch(2, () => { foreach (var b in rings) { float a = b.Age / b.Max, s = b.Size * (1 - MathF.Pow(1 - a, 3)) * 1.25f; Quad(b.P, (b.X == default ? Vector3.UnitX : b.X) * s, (b.Z == default ? Vector3.UnitZ : b.Z) * s, A(b.C, (1 - a) * (glowPass ? 0.25f : 0.75f))); } });
         foreach (bool air in new[] { true, false }) Batch(air ? 6 : 3, () =>
         {
             foreach (var t in trails.Values) if (t.C.Equals(Wind) == air) for (int i = 1; i < t.Pts.Count; i++)
@@ -732,7 +745,7 @@ public sealed unsafe partial class Render
             bool moto = c.S.Kind == CarKind.Bike; float big = i == camFor ? moto ? 0.62f : 1 : Math.Clamp(far / 15, 1, 2); float Half(int q) => (q == 0 ? 0.37f : 0.265f) * big; /* other cars' signs shrink less with distance, so you can read what they carry */ float wide = -0.07f; for (int q = 0; q < n; q++) wide += Half(q) * 2 + 0.07f; float at = -wide / 2; // the first one is larger, the others follow beside it
             for (int q = 0; q < n; q++)
             {
-                float h = Half(q); var p = sf.Pos - f * (moto ? 1.75f : 2.72f) + sf.Up * ((moto ? 0.42f : 0.52f) + 0.37f * (big - 1) + c.S.Lift * Rise + springs[i].H + 0.02f * MathF.Sin(time * 2.2f + i + q)) + r * (at + h); at += h * 2 + 0.07f;
+                float h = Half(q); var p = sf.Pos - f * ((moto ? 1.75f : 2.72f) * c.S.Size) + sf.Up * (0.5f * c.S.Grown + (moto ? 0.42f : 0.52f) + 0.37f * (big - 1) + c.S.Lift * Rise + springs[i].H + 0.02f * MathF.Sin(time * 2.2f + i + q)) + r * (at + h); at += h * 2 + 0.07f;
                 void Face(uint tex, float z, float back, Color col, float al) { Rlgl.SetTexture(tex); Rlgl.Begin(DrawMode.Quads); Rlgl.Color4ub(col.R, col.G, col.B, (byte)(255 * a * al)); void C(float x, float y) { var w = p - f * back + r * (x * z) + sf.Up * (y * z); Rlgl.TexCoord2f(x * 0.5f + 0.5f, 0.5f - y * 0.5f); Rlgl.Vertex3f(w.X, w.Y, w.Z); } C(-1, 1); C(-1, -1); C(1, -1); C(1, 1); Rlgl.End(); Rlgl.SetTexture(0); }
                 Face(tile.Id, h * 1.33f, 0, has[q].glass, glowPass ? 0.30f : 0.92f); if (glowPass) continue; Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthMask(); /* so the speed blur leaves the signs sharp */ for (int twice = 0; twice < 2; twice++) Face(Ui.Icons[(int)has[q].what].Id, h * 0.74f, 0.012f, Color.White, 0.95f); Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask();
             }
@@ -749,7 +762,7 @@ public sealed unsafe partial class Render
         }
         return tileTex; } }
     /// <summary>The glass colour each item has everywhere.</summary>
-    public static Color Glass(Item it) => it switch { Item.Mines => new(255, 112, 96, 255), Item.Spikes => new(104, 208, 255, 255), Item.Oil => new(196, 132, 255, 255), Item.Shield => new(110, 232, 200, 255), Item.Turret => new(255, 196, 104, 255), Item.Rockets => new(255, 150, 84, 255), Item.Metal => new(214, 224, 240, 255), _ => new(168, 186, 214, 255) };
+    public static Color Glass(Item it) => it switch { Item.Mines => new(255, 112, 96, 255), Item.Spikes => new(104, 208, 255, 255), Item.Oil => new(196, 132, 255, 255), Item.Shield => new(110, 232, 200, 255), Item.Turret => new(255, 196, 104, 255), Item.Rockets => new(255, 150, 84, 255), Item.Metal => new(214, 224, 240, 255), Item.Wave => new(132, 172, 255, 255), Item.Big => new(255, 176, 210, 255), _ => new(168, 186, 214, 255) };
     /// <summary>A soft dark patch below every car, bent to the road or wall, so that it sits on the ground in the shade too. In the air it stays below, wider and weaker.</summary>
     void Ground(View v)
     {
@@ -801,7 +814,7 @@ public sealed unsafe partial class Render
     void DrawCar(CarView c, int idx)
     {
         ref var s = ref c.S; var col = Colors[idx]; float fl = MathF.Max(flash[idx], s.Safe > 0 ? 0.3f + 0.3f * MathF.Sin(time * 22) : 0), yaw = c.Yaw + s.Spin / 0.85f * MathF.Tau, sp = s.Vel.Length(), roll = Showroom ? 0 : springs[idx].R, pitch = Showroom ? 0 : springs[idx].P; for (int q = 0; q < 4; q++) if ((s.Flat >> q & 1) != 0) { roll += q % 2 == 0 ? -0.022f : 0.022f; pitch += q < 2 ? -0.012f : 0.012f; }
-        var root = Showroom ? Matrix4x4.CreateRotationY(-yaw) * Matrix4x4.CreateTranslation(On(c.Pos)) : c.Seat().Stand(yaw); float lift = s.Lift; var body = Matrix4x4.CreateRotationZ(pitch + lift * 0.02f * MathF.Sin(time * 7)) * Matrix4x4.CreateRotationX(-roll * (1 + 3 * lift)) * Matrix4x4.CreateTranslation(0, lift * Rise + (Showroom ? 0 : springs[idx].H), 0) * root;
+        var root = Showroom ? Matrix4x4.CreateRotationY(-yaw) * Matrix4x4.CreateTranslation(On(c.Pos)) : Matrix4x4.CreateScale(s.Size) * c.Seat().Stand(yaw); float lift = s.Lift; var body = Matrix4x4.CreateRotationZ(pitch + lift * 0.02f * MathF.Sin(time * 7)) * Matrix4x4.CreateRotationX(-roll * (1 + 3 * lift)) * Matrix4x4.CreateTranslation(0, lift * Rise + (Showroom ? 0 : springs[idx].H), 0) * root;
         Set(car, "kind", (int)s.Kind); Rlgl.ActiveTextureSlot(12); Rlgl.EnableTexture(wordTex); Rlgl.ActiveTextureSlot(0); Set(car, "fade", Showroom || Edit || First && idx == camFor ? 0f : 1f); Set(car, "steel", s.Metal > 1.5f ? MathF.Min(1, (Drive.MetalTime - s.Metal) * 5) : s.Metal > 0 ? 0.5f + 0.5f * MathF.Cos(s.Metal * 21) : 0f); Set(car, "tint", new Vector3(col.R, col.G, col.B) / 255); Set(car, "flash", fl); Set(car, "brake", sp < 2 || s.Drifting ? 1f : Braking(idx, s)); Matrix4x4.Invert(body, out var inv); Set(car, "eyeLocal", Vector3.Transform(Cam.Position, inv));
         if (s.Kind == CarKind.Bike) { DrawBike(c, idx, root); return; }
         var form = CarModel.Forms[s.Kind]; float track = form.Wide - 0.115f + 0.95f * Math.Clamp(lift, 0, 1); Set(car, "win", form.Win); Set(car, "win2", form.Win2); Part(Model.Body[s.Kind], 0, body); Part(Model.Cabin[s.Kind], 1, body); Part(Model.Trim[s.Kind], 2, body); Part(Model.Lights[s.Kind], 5, body); Part(Model.Tails[s.Kind], 6, body); var size = Matrix4x4.CreateScale(form.WheelSize); float fat = s.Kind == 3 ? 1 : 0; // wide tyres at the back

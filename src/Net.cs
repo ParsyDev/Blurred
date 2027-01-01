@@ -120,7 +120,10 @@ public sealed class CarView
     public bool On, Bot; public Car S; public Vector2 Pos; public float Yaw, Progress, FinishTime; public string Name = "";
     public int Place, FinishPlace, Wrecks, Ping;
     /// <summary>Takes the flying height back by part of a tick, like the position.</summary>
-    public void Tick(float back) { if (S.Hook > 0) S.HookAt -= S.HookVel * (Drive.Dt * back); if (S.Grind > 0) return; if (S.Air > 0) S.Air = MathF.Max(0.001f, S.Air - S.Vy * Drive.Dt * back); }
+    public void Tick(float back, float prevY, float prevLean, bool prevAir)
+    {   // Between two steps a flight is blended in the world itself: heights above the road would jump about on every slope.
+        if (S.Hook > 0) S.HookAt -= S.HookVel * (Drive.Dt * back); if (S.Air <= 0 && !prevAir) return; float y = Track.Cur.Level(S.Pos) + S.Air; y += (prevY - y) * back; S.Air = MathF.Max(0.001f, y - Track.Cur.Level(Pos)); S.Lean += (prevLean - S.Lean) * back;
+    }
     public Surf Seat() => Track.Seat(Pos, Yaw, S);
 }
 public sealed class View
@@ -137,7 +140,7 @@ public abstract class Session : IDisposable
     public readonly View V = new(); public byte Kind; public Link? Link; public string? Ended;
     public abstract void Update(double dt, Func<CInput> input);
     public abstract void Dispose();
-    public const byte Proto = 17;
+    public const byte Proto = 18;
     public static byte[] Packet(Msg m, uint key, Action<BinaryWriter>? body = null)
     {
         var ms = new MemoryStream(); var w = new BinaryWriter(ms);
@@ -212,7 +215,7 @@ public sealed class HostSession : Session
         if (p.Q.Count == 0) return;                       // late packet: keep doing what they did last
         if (!p.Started) { if (p.Q.Count < 2) return; p.Started = true; }
         Btn merged = 0;
-        do { var (seq, i) = p.Q.First(); p.Q.Remove(seq); p.Ack = seq; merged |= i.B & (Btn.Mine | Btn.Rocket | Btn.Shield | Btn.Ult | Btn.Fix | Btn.Strip | Btn.Oil | Btn.Hop); i.B |= merged; r.In = i; } while (p.Q.Count > 6);
+        do { var (seq, i) = p.Q.First(); p.Q.Remove(seq); p.Ack = seq; merged |= i.B & (Btn.Mine | Btn.Rocket | Btn.Shield | Btn.Ult | Btn.Fix | Btn.Strip | Btn.Oil | Btn.Hop | Btn.Wave); i.B |= merged; r.In = i; } while (p.Q.Count > 6);
     }
     void Drop(Peer p) { peers.Remove(p); W.Remove(p.Id); SendRoster(); }
     void SendRoster()
@@ -274,7 +277,7 @@ public sealed class HostSession : Session
             w.Write((byte)r.Id); w.Write((byte)((c.Alive ? 1 : 0) | (c.Drifting ? 2 : 0) | (c.Boosting ? 4 : 0) | (c.Dry ? 8 : 0) | (c.Hop ? 16 : 0) | (c.Grind > 0 ? 32 : 0) | c.Hook << 6));
             w.Write(c.Pos.X); w.Write(c.Pos.Y); w.Write((Half)c.Vel.X); w.Write((Half)c.Vel.Y); w.Write(c.Yaw); w.Write((Half)c.YawRate); w.Write((Half)c.Steer);
             w.Write((Half)c.Boost); w.Write((Half)c.Charge); w.Write((Half)c.Nitro); w.Write((Half)c.Spin); w.Write((Half)c.FireCd); w.Write((Half)c.Safe);
-            w.Write((byte)Math.Ceiling(c.Hp)); w.Write(c.Aim); w.Write(c.Ammo); w.Write(c.Mines); w.Write((ushort)c.Prev); w.Write(c.Flat); w.Write(c.Strips); w.Write(c.Oils); w.Write((Half)c.Fix); w.Write((Half)c.Blades); w.Write((Half)c.Metal); w.Write((Half)c.Air); w.Write((Half)c.Vy); w.Write((Half)c.Lean); w.Write(c.Rockets); w.Write(c.Shields); w.Write(c.Kind); w.Write((Half)c.Ult); w.Write((Half)c.UltT); w.Write((Half)c.Slip); w.Write((byte)(Math.Clamp(c.Draft, 0, 1) * 255)); w.Write((Half)c.Flow); w.Write((byte)(Math.Clamp(c.Heat, 0, 1) * 255)); if (c.Kind == CarKind.Agent) w.Write((Half)c.Mag); if (c.Grind > 0) { w.Write((Half)c.Grind); w.Write((Half)c.Bal); } if (c.Hook > 0) { w.Write((Half)c.HookAt.X); w.Write((Half)c.HookAt.Y); w.Write((Half)c.HookVel.X); w.Write((Half)c.HookVel.Y); } w.Write((Half)c.Roll); w.Write((byte)c.RollItem);
+            w.Write((byte)Math.Ceiling(c.Hp)); w.Write(c.Aim); w.Write(c.Ammo); w.Write(c.Mines); w.Write((ushort)c.Prev); w.Write((byte)(c.Flat | (c.Stomp ? 16 : 0))); w.Write(c.Strips); w.Write(c.Oils); w.Write(c.Waves); w.Write((Half)c.Big); w.Write((Half)c.Fix); w.Write((Half)c.Blades); w.Write((Half)c.Metal); w.Write((Half)c.Air); w.Write((Half)c.Vy); w.Write((Half)c.Lean); w.Write(c.Rockets); w.Write(c.Shields); w.Write(c.Kind); w.Write((Half)c.Ult); w.Write((Half)c.UltT); w.Write((Half)c.Slip); w.Write((byte)(Math.Clamp(c.Draft, 0, 1) * 255)); w.Write((Half)c.Flow); w.Write((byte)(Math.Clamp(c.Heat, 0, 1) * 255)); if (c.Kind == CarKind.Agent) w.Write((Half)c.Mag); if (c.Grind > 0) { w.Write((Half)c.Grind); w.Write((Half)c.Bal); } if (c.Hook > 0) { w.Write((Half)c.HookAt.X); w.Write((Half)c.HookAt.Y); w.Write((Half)c.HookVel.X); w.Write((Half)c.HookVel.Y); } w.Write((Half)c.Roll); w.Write((byte)c.RollItem);
             w.Write(r.Progress); w.Write((byte)(r.Place | r.FinishPlace << 4)); w.Write((Half)(r.FinishTime / W.Speed)); w.Write((byte)Math.Min(255, r.Wrecks));
         }
         w.Write((byte)W.Mines.Count);
@@ -296,7 +299,7 @@ public sealed class HostSession : Session
         {
             var c = V.Cars[i]; var r = W.Racers[i]; c.On = r != null; if (r == null) continue;
             c.S = r.S; c.Name = r.Name; c.Bot = r.Bot; c.Progress = r.Progress; c.Place = r.Place; c.FinishPlace = r.FinishPlace; c.FinishTime = r.FinishTime / W.Speed; c.Wrecks = r.Wrecks; c.Ping = r.Ping;
-            c.Pos = Vector2.Lerp(r.PrevPos, r.S.Pos, a); c.Yaw = r.PrevYaw + Track.Wrap(r.S.Yaw - r.PrevYaw) * a; c.Tick(1 - a);
+            c.Pos = Vector2.Lerp(r.PrevPos, r.S.Pos, a); c.Yaw = r.PrevYaw + Track.Wrap(r.S.Yaw - r.PrevYaw) * a; c.Tick(1 - a, r.PrevY, r.PrevLean, r.PrevAir);
         }
     }
     public override void Dispose()
@@ -314,7 +317,7 @@ public sealed class ClientSession : Session
     readonly uint key; readonly string name; readonly ulong cid = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));
     readonly List<IPEndPoint> targets = new(); IPEndPoint? host; double acc, nextHello, lastSeen;
     readonly List<Snap> snaps = new(); readonly List<(uint seq, CInput i)> pending = new();
-    uint seq; double renderTick, lead, unacked; Car pred; Vector2 prevPos; float prevYaw; bool has; Vector2 offPos; float offYaw;
+    uint seq; double renderTick, lead, unacked; Car pred; Vector2 prevPos; float prevYaw, prevY, prevLean; bool prevAir; void Was() { prevPos = pred.Pos; prevYaw = pred.Yaw; prevY = Track.Cur.Level(pred.Pos) + pred.Air; prevLean = pred.Lean; prevAir = pred.Air > 0; } bool has; Vector2 offPos; float offYaw;
     bool TrackOk; readonly double[] padHide = new double[32];
     public double Rtt; public float LastCorrection; public bool Joined => V.Me >= 0 && snaps.Count > 0;
 
@@ -340,7 +343,7 @@ public sealed class ClientSession : Session
         {
             acc -= Drive.Dt;
             var i = input(); pending.Add((++seq, i)); if (pending.Count > 90) pending.RemoveAt(0);
-            prevPos = pred.Pos; prevYaw = pred.Yaw;
+            Was();
             if (has && pred.Alive)
             {
                 var o = Drive.Step(ref pred, i, V.Phase == Phase.Countdown, V.Ices, V.Me, V.Strips); if ((o & Drive.Out.Jump) != 0) { Hopped(); V.New.Add(new GameEvent { Type = Ev.Jump, A = (byte)V.Me, Pos = pred.Pos }); } if ((o & Drive.Out.Round) != 0) prevPos = pred.Pos - pred.Vel * Drive.Dt; if ((o & Drive.Out.Land) != 0) V.New.Add(new GameEvent { Type = Ev.Land, A = (byte)V.Me, Pos = pred.Pos });
@@ -382,19 +385,19 @@ public sealed class ClientSession : Session
             if (i == V.Me && has)
             {
                 float f = (float)(acc / Drive.Dt);
-                c.S = pred; c.Pos = Vector2.Lerp(prevPos, pred.Pos, f) + offPos; c.Yaw = prevYaw + Track.Wrap(pred.Yaw - prevYaw) * f + offYaw; c.Tick(1 - f); continue;
+                c.S = pred; c.Pos = Vector2.Lerp(prevPos, pred.Pos, f) + offPos; c.Yaw = prevYaw + Track.Wrap(pred.Yaw - prevYaw) * f + offYaw; c.Tick(1 - f, prevY, prevLean, prevAir); continue;
             }
             bool jump = !a.On[i] || !b.On[i] || a.C[i].Alive != b.C[i].Alive || Vector2.DistanceSquared(a.C[i].Pos, Track.Cur.Beside(b.C[i].Pos, a.C[i].Pos)) > 200;
             var (ca, cb) = (jump ? b.C[i] : a.C[i], b.C[i]); cb.Pos = Track.Cur.Beside(cb.Pos, ca.Pos);
-            if (!jump && cb.Air > 0 && ca.Air <= 0 && !cb.Hop && cb.Grind <= 0) { float gap = (b.Tick - a.Tick) / 60f; ca = cb; ca.Pos -= cb.Vel * gap; ca.Air = MathF.Max(0.01f, cb.Air - cb.Vy * gap); } // took off in between: on the flat map that is a jump, in the world it is not
-            c.S = cb; if (cb.Air > 0) c.S.Air = MathF.Max(0.01f, ca.Air + (cb.Air - ca.Air) * t); if (cb.Hook > 0) c.S.HookAt += cb.HookVel * ((float)(renderTick + lead - b.Tick) / 60); c.Pos = Vector2.Lerp(ca.Pos, cb.Pos, t); c.Yaw = ca.Yaw + Track.Wrap(cb.Yaw - ca.Yaw) * t;
+            float fall = cb.Air > 0 && !jump ? Track.Cur.Shift(cb.Pos, ca.Pos) : 0; /* over a precipice heights count from far below */ if (!jump && cb.Air > 0 && ca.Air > 0) ca.Air -= fall; if (!jump && cb.Air > 0 && ca.Air <= 0 && !cb.Hop && cb.Grind <= 0) { float gap = (b.Tick - a.Tick) / 60f; ca = cb; ca.Pos -= cb.Vel * gap; ca.Air = MathF.Max(0.01f, cb.Air - cb.Vy * gap); } // took off in between: on the flat map that is a jump, in the world it is not
+            c.S = cb; if (cb.Air > 0) c.S.Air = MathF.Max(0.01f, ca.Air + (cb.Air - ca.Air) * t); if (cb.Hook > 0) c.S.HookAt += cb.HookVel * ((float)(renderTick + lead - b.Tick) / 60); c.Pos = Vector2.Lerp(ca.Pos, cb.Pos, t); if (cb.Air > 0) { c.S.Air = MathF.Max(0.01f, c.S.Air + Track.Cur.Shift(cb.Pos, c.Pos)); c.S.Lean = ca.Lean + (cb.Lean - ca.Lean) * MathF.Min(1, t); } c.Yaw = ca.Yaw + Track.Wrap(cb.Yaw - ca.Yaw) * t;
             if (!cb.Alive || V.Phase == Phase.Countdown) continue;
             float s = (float)lead / 60, turn = (ca.YawRate + (cb.YawRate - ca.YawRate) * t) * s; var vel = Vector2.Lerp(ca.Vel, cb.Vel, t);
             // Turning and speeding up both go on while we look ahead: the change between the two snapshots says how.
             var gain = b.Tick == a.Tick ? default : (cb.Vel - ca.Vel) * (60f / (b.Tick - a.Tick)); float gl = gain.Length(); if (gl > 60) gain *= 60 / gl;
             int k9 = Track.Nearest(c.Pos); if (c.S.Air > 0 || Track.Cur.Tilt(k9, Vector2.Dot(c.Pos - Track.P[k9], Track.N[k9])) > 0.05f)
             {   // on a wall or in the air: run the real movement for that little while
-                var q = c.S; q.Pos = c.Pos; q.Yaw = c.Yaw; q.Vel = vel; if (q.Air <= 0) q.Vel += gain * (s * 0.6f); var none = Drive.Out.None; int steps = (int)(s * 60); for (int z = 0; z < steps; z++) { q.Yaw += q.YawRate * Drive.Dt; Drive.Move(ref q, ref none); } float rest = s - steps * Drive.Dt; q.Pos += q.Vel * rest; if (q.Air > 0) q.Air = MathF.Max(0.001f, q.Air + q.Vy * rest); c.Pos = q.Pos; c.Yaw = q.Yaw; c.S.Air = q.Air; c.S.Vy = q.Vy; c.S.Lean = q.Lean; continue;
+                var q = c.S; q.Pos = c.Pos; q.Yaw = c.Yaw; q.Vel = vel; if (q.Air <= 0) q.Vel += gain * (s * 0.6f); var none = Drive.Out.None; int steps = (int)(s * 60); for (int z = 0; z < steps; z++) { q.Yaw += q.YawRate * Drive.Dt; Drive.Move(ref q, ref none); } float rest = s / Drive.Dt - steps; var next = q; next.Yaw += next.YawRate * Drive.Dt; var leap = Drive.Out.None; Drive.Move(ref next, ref leap); if (next.Air > 0 == q.Air > 0 && Vector2.DistanceSquared(next.Pos, q.Pos) < 16) { float y0 = Track.Cur.Level(q.Pos) + q.Air, y1 = Track.Cur.Level(next.Pos) + next.Air; q.Pos = Vector2.Lerp(q.Pos, next.Pos, rest); if (q.Air > 0) q.Air = MathF.Max(0.001f, y0 + (y1 - y0) * rest - Track.Cur.Level(q.Pos)); q.Yaw += Track.Wrap(next.Yaw - q.Yaw) * rest; q.Lean += (next.Lean - q.Lean) * rest; } c.Pos = q.Pos; c.Yaw = q.Yaw; c.S.Air = q.Air; c.S.Vy = q.Vy; c.S.Lean = q.Lean; continue;
             }
             c.Pos += (vel + gain * (s * 0.6f)) * s; c.Yaw += turn;
             int k = Track.Nearest(c.Pos); float lat = Vector2.Dot(c.Pos - Track.P[k], Track.N[k]), lim = Track.Edge(k, lat) - 1.25f;
@@ -451,7 +454,7 @@ public sealed class ClientSession : Session
             float H() => (float)r.ReadHalf();
             c.Pos = new(r.ReadSingle(), r.ReadSingle()); c.Vel = new(H(), H()); c.Yaw = r.ReadSingle(); c.YawRate = H(); c.Steer = H();
             c.Boost = H(); c.Charge = H(); c.Nitro = H(); c.Spin = H(); c.FireCd = H(); c.Safe = H();
-            c.Hp = r.ReadByte(); c.Aim = r.ReadUInt16(); c.Ammo = r.ReadByte(); c.Mines = r.ReadByte(); c.Prev = (Btn)r.ReadUInt16(); c.Flat = (byte)(r.ReadByte() & 15); c.Strips = r.ReadByte(); c.Oils = r.ReadByte(); c.Fix = H(); c.Blades = H(); c.Metal = H(); c.Air = H(); c.Vy = H(); c.Lean = H(); c.Rockets = r.ReadByte(); c.Shields = r.ReadByte(); c.Kind = (byte)Math.Min(CarKind.All.Length - 1, (int)r.ReadByte()); c.Ult = H(); c.UltT = H(); c.Slip = H(); c.Draft = r.ReadByte() / 255f; c.Flow = H(); c.Heat = r.ReadByte() / 255f; if (c.Kind == CarKind.Agent) c.Mag = H(); if ((fl & 32) != 0) { c.Grind = MathF.Max(0.001f, H()); c.Bal = H(); } if (c.Hook > 0) { c.HookAt = new(H(), H()); c.HookVel = new(H(), H()); } c.Roll = H(); c.RollItem = (Item)Math.Min(9, (int)r.ReadByte());
+            c.Hp = r.ReadByte(); c.Aim = r.ReadUInt16(); c.Ammo = r.ReadByte(); c.Mines = r.ReadByte(); c.Prev = (Btn)r.ReadUInt16(); c.Flat = r.ReadByte(); c.Stomp = (c.Flat & 16) != 0; c.Flat &= 15; c.Strips = r.ReadByte(); c.Oils = r.ReadByte(); c.Waves = r.ReadByte(); c.Big = H(); c.Fix = H(); c.Blades = H(); c.Metal = H(); c.Air = H(); c.Vy = H(); c.Lean = H(); c.Rockets = r.ReadByte(); c.Shields = r.ReadByte(); c.Kind = (byte)Math.Min(CarKind.All.Length - 1, (int)r.ReadByte()); c.Ult = H(); c.UltT = H(); c.Slip = H(); c.Draft = r.ReadByte() / 255f; c.Flow = H(); c.Heat = r.ReadByte() / 255f; if (c.Kind == CarKind.Agent) c.Mag = H(); if ((fl & 32) != 0) { c.Grind = MathF.Max(0.001f, H()); c.Bal = H(); } if (c.Hook > 0) { c.HookAt = new(H(), H()); c.HookVel = new(H(), H()); } c.Roll = H(); c.RollItem = (Item)Math.Min(11, (int)r.ReadByte());
             var v = V.Cars[id]; v.Progress = r.ReadSingle(); int pl = r.ReadByte(); v.Place = pl & 15; v.FinishPlace = pl >> 4; v.FinishTime = H(); v.Wrecks = r.ReadByte();
             s.C[id] = c; s.On[id] = true;
         }
@@ -473,14 +476,14 @@ public sealed class ClientSession : Session
     }
 
     /// <summary>Take the host's truth, replay inputs it has not seen yet, and hide any difference by easing it out.</summary>
-    void Hopped() { prevPos = pred.Pos - pred.Vel * Drive.Dt; prevYaw = pred.Yaw; offPos = default; offYaw = 0; }
+    void Hopped() { Was(); prevPos = pred.Pos - pred.Vel * Drive.Dt; prevY -= pred.Vy * Drive.Dt; offPos = default; offYaw = 0; }
     void Reconcile(Car truth, uint ack)
     {
         pending.RemoveAll(p => p.seq <= ack);
         unacked = unacked == 0 ? pending.Count : unacked * 0.9 + pending.Count * 0.1;
         var old = pred; bool had = has; pred = truth; has = true;
-        if (pred.Alive) foreach (var (_, i) in pending) { prevPos = pred.Pos; prevYaw = pred.Yaw; var o = Drive.Step(ref pred, i, V.Phase == Phase.Countdown, V.Ices, V.Me, V.Strips); if ((o & Drive.Out.Jump) != 0) Hopped(); else if ((o & Drive.Out.Round) != 0) prevPos = pred.Pos - pred.Vel * Drive.Dt; }
-        if (pending.Count == 0 || !pred.Alive) { prevPos = pred.Pos; prevYaw = pred.Yaw; }
+        if (pred.Alive) foreach (var (_, i) in pending) { Was(); var o = Drive.Step(ref pred, i, V.Phase == Phase.Countdown, V.Ices, V.Me, V.Strips); if ((o & Drive.Out.Jump) != 0) Hopped(); else if ((o & Drive.Out.Round) != 0) prevPos = pred.Pos - pred.Vel * Drive.Dt; }
+        if (pending.Count == 0 || !pred.Alive) Was();
         var d = Track.Cur.Beside(old.Pos, pred.Pos) - pred.Pos; LastCorrection = d.Length();
         if (had && old.Alive && truth.Alive && LastCorrection < 8 && (old.Air > 0 == pred.Air > 0 || old.Hop || pred.Hop)) { offPos += d; offYaw = Track.Wrap(offYaw + Track.Wrap(old.Yaw - pred.Yaw)); }
         else { offPos = default; offYaw = 0; }

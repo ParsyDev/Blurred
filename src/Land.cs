@@ -40,13 +40,14 @@ public sealed unsafe partial class Render
     /// <summary>Hills away from the road. d is the distance to its middle line. Close to the road and around placed objects the land stays as it is.</summary>
     static float Relief(Baked tk, Vector2 p, float d)
     {
-        if (!Wild || Rough || !tk.Def.Scenery) return 0; float from = tk.Def.Half + (tk.HasWalls ? 17 : 10), a = Ease(from, from + 75, d); if (a <= 0) return 0; foreach (var q in tk.Def.Props) { float l = Vector2.Distance(q.Pos, p); if (l < 40) a *= Ease(8 * q.Scale, 40, l); }
+        if (!Wild || Rough || !tk.Def.Scenery) return 0; float from = tk.Def.Half + (tk.HasWalls ? 17 : 10), a = Ease(from, from + 75, d); if (a <= 0) return 0; if (tk.HasIce) { float z = 1e9f; for (int i = 0; i < tk.P.Length; i += 4) if (tk.Icy[i]) z = MathF.Min(z, Vector2.DistanceSquared(tk.P[i], p)); a *= Ease(60, 130, MathF.Sqrt(z)); } foreach (var q in tk.Def.Props) { float l = Vector2.Distance(q.Pos, p); if (l < 40) a *= Ease(8 * q.Scale, 40, l); }
         if (Theme == 0)
         {   // dunes: long backs with a sharp crest, all facing the same wind
             float x = p.X * 0.82f + p.Y * 0.57f, y = -p.X * 0.57f + p.Y * 0.82f, w = Nz(y * 0.012f, x * 0.006f, 3) * 7, s = x * 0.021f + w; s -= MathF.Floor(s); float crest = s < 0.68f ? Ease(0, 0.68f, s) : 1 - Ease(0.68f, 1, s); return a * (crest * (3 + 9 * Nz(p.X * 0.011f, p.Y * 0.011f, 8)) + 5 * Nz(p.X * 0.02f, p.Y * 0.02f, 1) - 1.5f);
         }
         return a * (16 * MathF.Pow(Nf(p.X * 0.011f, p.Y * 0.011f, 5), 1.6f) + 1.2f * Nz(p.X * 0.06f, p.Y * 0.06f, 2) - 2.2f);
     }
+    static float Lake(Baked tk, Vector2 p, float ground) { float l = tk.Top > 45 ? tk.River(p) : Pond(p, ground); if (tk.HasIce && ground < 1.5f) { float d = 1e9f; for (int i = 0; i < tk.P.Length; i += 3) if (tk.Icy[i]) d = MathF.Min(d, Vector2.DistanceSquared(tk.P[i], p)); l = MathF.Max(l, Ease(75, 45, MathF.Sqrt(d) + 22 * Nz(p.X * 0.03f, p.Y * 0.03f, 4))); } return l; }
     /// <summary>How much bare ice shows through the snow here: frozen ponds on the flat ground.</summary>
     static float Pond(Vector2 p, float ground) => ground > 0.6f ? 0 : Ease(0.50f, 0.60f, Nz(p.X * 0.019f, p.Y * 0.019f, 21)) * Ease(0.6f, 0.1f, ground);
 
@@ -122,7 +123,7 @@ public sealed unsafe partial class Render
             gates.Add(i); Span(b, new(tk.P[i].X, tk.H[i] - 1, tk.P[i].Y), new(tk.N[i].X, 0, tk.N[i].Y), half + 1.5f, 15, sand ? 3.0f : 2.4f, 5 + gates.Count, sand ? Stone : Clear); foreach (int s in new[] { -1, 1 }) taken.Add((tk.P[i] + tk.N[i] * (s * half), 5));
         }
         // Far away: a ring of big mountains that closes the view.
-        float ring = Vector2.Distance(lo, hi) / 2; for (int i = 0; i < 26; i++) { float a = (i + g.NextSingle() * 0.7f) * MathF.Tau / 26, r = sand ? 34 + g.NextSingle() * 34 : 70 + g.NextSingle() * 60, far = ring + 120 + g.NextSingle() * 130; if (Place(mid + new Vector2(MathF.Cos(a), MathF.Sin(a)) * far, r * (sand ? 1.5f : 1.0f), 0.62f, out var at)) Rock(b, at - new Vector3(0, 5, 0), r, sand ? 42 + g.NextSingle() * 44 : 70 + g.NextSingle() * 75, i + 3, sand ? 0 : 2, 84, sand ? 30 : 34, Stone); }
+        float ring = Vector2.Distance(lo, hi) / 2; for (int i = 0; i < 26; i++) { float a = (i + g.NextSingle() * 0.7f) * MathF.Tau / 26, r = sand ? 34 + g.NextSingle() * 34 : 70 + g.NextSingle() * 60, far = ring + 120 + g.NextSingle() * 130; if (Place(mid + new Vector2(MathF.Cos(a), MathF.Sin(a)) * far, r * (sand ? 1.5f : 1.0f), 0.62f, out var at)) Rock(b, at - new Vector3(0, 5, 0), r, sand ? 42 + g.NextSingle() * 44 : (70 + g.NextSingle() * 75) * (1 + tk.Top / 110), i + 3, sand ? 0 : 2, 84, sand ? 30 : 34, Stone); }
         // Half way: table mountains, or blocks of ice in groups.
         for (int i = 0; i < 240; i++)
         {
