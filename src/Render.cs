@@ -538,16 +538,6 @@ public sealed unsafe partial class Render
         DrawTexturePro(from.Texture, new(0, 0, from.Texture.Width, -from.Texture.Height), new(0, 0, w, h), default, 0, Color.White); EndShaderMode(); EndTextureMode();
     }
     static readonly string Off = Environment.GetEnvironmentVariable("CR_SKIP") ?? ""; static bool Skip(string s) => Off.Contains(s); // for measuring what each part costs
-    readonly RenderTexture2D[] thumbs = new RenderTexture2D[6]; int thumbAt;
-    /// <summary>A photo of each car for the menu.</summary>
-    public Texture2D Thumb(int k) => thumbs[k].Texture;
-    public void Photos()
-    {
-        if (!Showroom || thumbAt >= thumbs.Length || Ui.StageMoves) return; int k = thumbAt++; var keep = (show.S, show.Yaw, show.Pos, Cam); thumbs[k] = LoadRenderTexture(960, 528);
-        show.S = new Car { Alive = true, Hp = 100, Kind = (byte)k, Steer = -0.4f }; show.Yaw = show.S.Yaw = 0.62f; show.S.Aim = Drive.Aim(0.62f); show.Pos = default; for (int q = 0; q < 3; q++) mount[0, q] = 0; flash[0] = 0;
-        Cam.Position = new(0, 2.1f, 10.2f); Cam.Target = new(0, 0.72f, 0); Cam.FovY = 17; glowPass = false; Common(); BeginTextureMode(thumbs[k]); ClearBackground(new Color(0, 0, 0, 0)); BeginMode3D(Cam); Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); Rlgl.DrawRenderBatchActive(); Rlgl.EnableBackfaceCulling(); EndMode3D(); EndTextureMode();
-        GenTextureMipmaps(ref thumbs[k].Texture); SetTextureFilter(thumbs[k].Texture, TextureFilter.Trilinear); (show.S, show.Yaw, show.Pos, Cam) = keep;
-    }
     public void Draw(View v)
     {
         int w = GetScreenWidth(), h = GetScreenHeight(); if (!Showroom) ClearBackground(Color.Black);

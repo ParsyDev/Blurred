@@ -47,7 +47,7 @@ static partial class Program
                 if (Has("--armed") && h1.W.Racers[0] is { } me0) { ref var c = ref me0.S; c.Ammo = 60; c.Nitro = 3; if (c.Rockets == 0) c.Rockets = 2; if (c.Mines == 0) c.Mines = 2; if (c.Shields == 0) c.Shields = 1; if (c.UltT <= 0) c.Ult = 1; if (c.Strips == 0) c.Strips = 1; if (c.Oils == 0) c.Oils = 1; if ((Arg("--do") ?? "").Contains("metal") && c.Metal < 2) c.Metal = 6; if ((Arg("--do") ?? "").Contains("blade")) c.Blades = 9; if ((Arg("--do") ?? "").Contains("hurt")) c.Hp = 18; if ((Arg("--do") ?? "").Contains("flat")) c.Flat = 9; }
             }
             if ((Arg("--do") ?? "").Contains("boom")) R.TestBoom(S?.V); Update(dt, auto, Arg("--do") ?? "");
-            bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw); R.Photos();
+            bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
             { var nw = inLobby ? S!.Link == null ? "SOLO" : "LOBBY" : menuWords[screen == Screen.Join ? 2 : menuSel]; if (R.Showroom && nw != word) { word = nw; wordAge = 0; } }
             BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, 430); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
             if (shots.Count > 0 && Time >= shots[0]) { var img = LoadImageFromScreen(); ExportImage(img, Arg("--out") + shots[0].ToString("0.000") + ".png"); UnloadImage(img); shots.RemoveAt(0); }
@@ -177,18 +177,18 @@ static partial class Program
     static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click"];
     static readonly float[] statBar = new float[4];
     static readonly float[] pickIn = new float[6];
-    /// <summary>The car choice, straight on the picture: a photo of every car, the chosen one on a bright plate, its name in large letters, its values as ticks like on the speedometer, and its ultimate beside the car.</summary>
+    /// <summary>The car choice, straight on the picture: one sign for every car, the chosen one on a bright plate, its name in large letters, its values as ticks like on the speedometer, and its ultimate beside the car.</summary>
     static void Garage(float x, float y)
     {
-        float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 132; var ca = Mix(Tone(StageA), Paper, 0.35f);
+        float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 104; var ca = Mix(Tone(StageA), Paper, 0.35f);
         if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) { kind = (byte)((kind + d) % n); SaveName(); } }
-        const float cw = 120, ch = 66, cg = 6; Cap("Choose your car", x, y, ca, 0, 19); float kx = x + 3 * cw + 2 * cg - KeyW("W") - KeyW("S") - 4; Key("W", kx, y - 1); Key("S", kx + KeyW("W") + 4, y - 1); y += 28;
+        const float cw = 68, ch = 72, cg = 6; float wide = n * cw + (n - 1) * cg; Cap("Choose your car", x, y, ca, 0, 20); float kx = x + wide - KeyW("W") - KeyW("S") - 4; Key("W", kx, y); Key("S", kx + KeyW("W") + 4, y); y += 32;
         for (int i = 0; i < n; i++)
         {
-            float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-16 * dt)), bx = x + i % 3 * (cw + cg), by = y + i / 3 * (ch + cg); bool o = Zone(bx, by, cw, ch); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); }
-            Card(bx, by, cw, ch, ca, MathF.Max(a * 0.8f, o ? 0.3f : 0), a); var t = R.Thumb(i); float s = 1 + 0.10f * MathF.Max(a, o ? 0.6f : 0); if (t.Id != 0) DrawTexturePro(t, new(0, 0, t.Width, -t.Height), new((bx + cw / 2 - cw * s / 2) * U, (by + ch / 2 - ch * s / 2) * U, cw * s * U, ch * s * U), default, 0, Color.White); if (t.Id != 0) { BeginBlendMode(BlendMode.Additive); DrawTexturePro(t, new(0, 0, t.Width, -t.Height), new((bx + cw / 2 - cw * s / 2) * U, (by + ch / 2 - ch * s / 2) * U, cw * s * U, ch * s * U), default, 0, new Color(255, 255, 255, 110)); EndBlendMode(); }
+            float bx = x + i * (cw + cg); bool o = Zone(bx, y, cw, ch); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); } float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-16 * dt));
+            Card(bx, y - 4 * a, cw, ch, ca, MathF.Max(a * 0.8f, o ? 0.3f : 0), a); UltSign(i, bx + cw / 2, y + ch / 2 - 4 * a, 21 + 2 * a, Mix(o ? Paper : new(198, 203, 218, 255), Ink, a));
         }
-        y += 2 * ch + cg + 32; Lean(CarKind.All[kind].Name.ToUpperInvariant(), x, y, 40, Paper); y += 14;
+        y += ch + 40; Lean(CarKind.All[kind].Name.ToUpperInvariant(), x, y, 46, Paper); y += 20;
         var k = CarKind.All[kind]; y += 16; var bars = new (string name, float v)[] { ("Speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
         for (int i = 0; i < 4; i++)
         {
