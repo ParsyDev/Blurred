@@ -23,11 +23,6 @@ static unsafe class Ui
         float pad = lit > 0.01f ? 28 : 2, H = GetScreenHeight(); BeginShaderMode(card); U2(card, "mid", new((x + w / 2) * U, H - (y + h / 2) * U)); U2(card, "dim", new Vector2(w, h) / 2 * U); U3(card, "tint", new Vector3(c.R, c.G, c.B) / 255); U1(card, "lit", lit); U1(card, "solid", solid); U1(card, "k", U); U1(card, "round", MathF.Min(round, h / 2) * U); U1(card, "fade", c.A / 255f);
         DrawRectangleRec(new((x - pad) * U, (y - pad) * U, (w + 2 * pad) * U, (h + 2 * pad) * U), Color.White); EndShaderMode(); if (solid > 0.5f) Plates.Add(new Vector4(x + w / 2, y + h / 2, w / 2, h / 2) * U);
     }
-    /// <summary>A thin bar that shines towards its end.</summary>
-    public static void Bar(float x, float y, float w, float h, float f, Color a, Color b)
-    {
-        DrawRectangleRounded(new(x * U, y * U, w * U, h * U), 1, 8, new Color(255, 255, 255, 22)); float l = MathF.Max(h, w * f); DrawCircleV(new Vector2(x + h / 2, y + h / 2) * U, h / 2 * U, a); DrawRectangleGradientEx(new((x + h / 2) * U, y * U, (l - h) * U, h * U), a, a, b, b); DrawCircleV(new Vector2(x + l - h / 2, y + h / 2) * U, h / 2 * U, b);
-    }
     /// <summary>Straight panel.</summary>
     public static void Skew(float x, float y, float w, float h, Color c, float _ = 0) => Rect(x, y, w, h, c);
     /// <summary>A picture in a plain panel, left and right swapped like in a real mirror.</summary>
@@ -49,8 +44,8 @@ static unsafe class Ui
         {
             string key = id + i; hover.TryGetValue(key, out float a); a += ((i == sel ? 1 : 0) - a) * (1 - MathF.Exp(-18 * GetFrameTime())); hover[key] = a; float h = large * 1.3f, w = 380;
             if (Zone(x, y, w, h)) { sel = i; if (Clicked) hit = i; }
-            Card(x, y, w, h, Accent, a);
-            Lean(items[i], x + 20 + 8 * a, y + h / 2, small, Mix(Steel, Paper, 0.4f + 0.6f * a)); y += h + 6;
+            Card(x, y, w, h, Accent, a * 0.8f, a);
+            Lean(items[i], x + 20 + 8 * a, y + h / 2, small, Mix(Paper, Ink, a)); y += h + 6;
         }
         return hit;
     }

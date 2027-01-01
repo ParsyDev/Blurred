@@ -49,7 +49,7 @@ static partial class Program
             if ((Arg("--do") ?? "").Contains("boom")) R.TestBoom(S?.V); Update(dt, auto, Arg("--do") ?? "");
             bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
             { var nw = inLobby ? S!.Link == null ? "SOLO" : "LOBBY" : menuWords[screen == Screen.Join ? 2 : menuSel]; if (R.Showroom && nw != word) { word = nw; wordAge = 0; } }
-            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, 430); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
+            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, 470); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
             if (shots.Count > 0 && Time >= shots[0]) { var img = LoadImageFromScreen(); ExportImage(img, Arg("--out") + shots[0].ToString("0.000") + ".png"); UnloadImage(img); shots.RemoveAt(0); }
             if (quit > 0 && Time > quit) break;
         }
@@ -182,7 +182,7 @@ static partial class Program
     {
         float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 104; var ca = Mix(Tone(StageA), Paper, 0.35f);
         if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) { kind = (byte)((kind + d) % n); SaveName(); } }
-        const float cw = 68, ch = 72, cg = 6; float wide = n * cw + (n - 1) * cg; Cap("Choose your car", x, y, ca, 0, 20); float kx = x + wide - KeyW("W") - KeyW("S") - 4; Key("W", kx, y); Key("S", kx + KeyW("W") + 4, y); y += 32;
+        const float cw = 62, ch = 68, cg = 6; float wide = n * cw + (n - 1) * cg; Cap("Choose your car", x, y, ca, 0, 20); float kx = x + wide - KeyW("W") - KeyW("S") - 4; Key("W", kx, y); Key("S", kx + KeyW("W") + 4, y); y += 32;
         for (int i = 0; i < n; i++)
         {
             float bx = x + i * (cw + cg); bool o = Zone(bx, y, cw, ch); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); } float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-16 * dt));
@@ -200,7 +200,7 @@ static partial class Program
     /// <summary>All keys on one page, so that the front page stays empty.</summary>
     static void Controls()
     {
-        float sw = SW, sh = SH, w = 760, h = 453, x = sw / 2 - w / 2, y = sh / 2 - h / 2; OverUi = true; Rect(0, 0, sw, sh, new(10, 11, 15, 190)); Card(x, y, w, h, Accent, 0.12f, 0, 14); Lean("CONTROLS", x + 32, y + 44, 30, Paper); int i = 0;
+        float sw = SW, sh = SH, w = 760, h = 453, x = sw / 2 - w / 2, y = sh / 2 - h / 2; OverUi = true; Rect(0, 0, sw, sh, new(10, 11, 15, 190)); Rect(x, y, w, h, new(13, 14, 22, 250)); Lean("CONTROLS", x + 32, y + 44, 30, Paper); int i = 0;
         foreach (var (k, s) in new[] { ("WASD", "Drive"), ("SPACE", "Drift"), ("SHIFT", "Nitro"), ("F", "Ultimate"), ("MMB", "Fix tyre, 3 clicks each"), ("C", "Look back"), ("V", "First person"), ("M", "Sound on or off"), ("N", "Next song"), ("LMB", "Shoot"), ("RMB", "Look around"), ("Q", "Rocket"), ("E", "Mine"), ("R", "Shield"), ("T", "Spike strip"), ("X", "Oil"), ("CTRL", "Hop, grind on guard rails"), ("TAB", "Show all drivers") })
         { float cx = x + 32 + i / 9 * 356, cy = y + 84 + i % 9 * 33; Rect(cx, cy + 29, 340, 1, Slate); Key(k, cx, cy + 2); T(s, cx + 82, cy + 4, 18, Paper); i++; }
         if (Button("Close", x + w - 172, y + h - 58, 140, 38)) help = false;
@@ -230,7 +230,7 @@ static partial class Program
     static void SaveName() { name = Session.Clean(name); try { File.WriteAllText(NameFile, name + "\n" + kind + "\n" + (int)MathF.Round(Audio.Volume * 100) + "\n" + (R.First ? 1 : 0) + "\n" + (int)MathF.Round(Music.Volume * 100)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     static void JoinUi()
     {
-        float y = SH - 470; Lean("BLURRED", 48, 44, 23, Paper); Card(48, y, 440, 388, Accent, 0, 0, 14); Lean("WITH A CODE", 72, y + 38, 22, Paper); T("Copy your friend's invite code, then press the button.", 72, y + 60, 17, Soft);
+        float y = SH - 470; Lean("BLURRED", 48, 44, 23, Paper); Card(48, y, 440, 388, Steel); Lean("WITH A CODE", 72, y + 38, 22, Paper); T("Copy your friend's invite code, then press the button.", 72, y + 60, 17, Soft);
         if (Button("Paste invite code", 72, y + 88, 392, 56, true, 1) || IsKeyDown(KeyboardKey.LeftControl) && IsKeyPressed(KeyboardKey.V))
         { var c = Code.Parse(GetClipboardText_()); if (c is { Reply: false } ok) { Join(ok); return; } Note(c == null ? "No valid invite code in your clipboard" : "That is a reply code, it goes to the host"); }
         Lean("SAME WIFI", 72, y + 182, 22, Paper); float ly = y + 206; foreach (var (ep, g) in lan!.Found.Take(4)) { if (Button($"{g.name}   {g.players}/8", 72, ly, 392, 38)) { Set(new ClientSession(name, [ep], g.key), Screen.Game); return; } ly += 43; }
