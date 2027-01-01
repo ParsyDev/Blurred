@@ -137,7 +137,7 @@ public abstract class Session : IDisposable
     public readonly View V = new(); public byte Kind; public Link? Link; public string? Ended;
     public abstract void Update(double dt, Func<CInput> input);
     public abstract void Dispose();
-    public const byte Proto = 15;
+    public const byte Proto = 16;
     public static byte[] Packet(Msg m, uint key, Action<BinaryWriter>? body = null)
     {
         var ms = new MemoryStream(); var w = new BinaryWriter(ms);

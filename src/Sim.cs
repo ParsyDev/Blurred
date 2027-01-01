@@ -47,11 +47,11 @@ public struct Car
     public Btn Prev;
     /// <summary>How much of a slipstream the car is in, 0 to 1. The host works it out, because it depends on the others.</summary>
     public float Draft;
-    /// <summary>Momentum, 0 to 1. Built up by nitro, boost pads, the hook, slipstreams, slides, the rail, coming down a wall and simply staying flat out. It also makes speed above the normal top last longer. Fades slowly, and a crash costs most of it.</summary>
+    /// <summary>Momentum. 1 is a good run, and there is no upper limit: it only grows more slowly the more there is. Built up by nitro, boost pads, the hook, slipstreams, slides, the rail, coming down a wall and simply staying flat out. It also makes speed above the normal top last longer. Fades slowly, and a crash costs most of it.</summary>
     public float Flow;
     public float Heat; /* of the underbody while grinding, at 1 the car has to come down */ public float Grind, Bal; /* seconds on the guard rail, 0 when not on one; balance there, -1 left to 1 right */ public float Mag; /* rounds in the small front guns */
     public byte Hook; public Vector2 HookAt, HookVel; // grappling hook: 0 none, 1 flying, 2 holding on and pulling
-    public readonly float Bonus => MathF.Min(0.70f, FlowBonus + DraftBonus + GrindBonus); public readonly float FlowBonus => 0.15f * Flow; public readonly float DraftBonus => (Kind == CarKind.Race && UltT > 0 ? 0.62f : 0.21f) * Draft; public readonly float GrindBonus => Grind > 0 ? 0.42f * (1 - MathF.Exp(-Grind / 2.2f)) : 0;
+    public readonly float Bonus => FlowBonus + DraftBonus + GrindBonus; public readonly float FlowBonus => 0.15f * Flow; public readonly float DraftBonus => (Kind == CarKind.Race && UltT > 0 ? 0.62f : 0.21f) * Draft; public readonly float GrindBonus => Grind > 0 ? 0.42f * (1 - MathF.Exp(-Grind / 2.2f)) : 0;
     public bool Hop; // a small jump of its own, not the flight off a wall
     public bool Alive, Drifting, Boosting, Dry; // Dry: the nitro ran out while its key was held
     public readonly Vector2 Fwd => new(MathF.Cos(Yaw), MathF.Sin(Yaw));
@@ -197,14 +197,14 @@ public static class Drive
         bool push = c.Boosting && !nitro, slide = (i.B & Btn.Drift) != 0 && f > 13 && !spin; // boost pads: softer than nitro
         float top = nitro && !spin ? BoostSpeed : push ? 69f : TopSpeed; top *= (1 - 0.08f * flats) * (c.Metal > 0 ? 1.14f : kind.Speed) * (1 + c.Bonus - (nitro ? 0.5f * c.DraftBonus : 0)); // nitro and slipstream add up, but not fully
         if (c.Boosting) thr = 1; else if (slide && thr > 0) thr *= 0.55f; if (slip && thr < 0) thr *= 0.3f; // ice never slows a car down, it only takes the grip (and most of the brakes)
-        if (c.Grind <= 0) c.Heat = MathF.Max(0, c.Heat - dt / 3.5f); if (f > top && thr >= 0) { float ease = thr <= 0 || flats > 0 ? 1.3f : 0.5f - 0.28f * c.Flow; if (slide || c.Heat is > 0.1f and < 0.9f) ease = MathF.Min(ease, 0.5f); f += (top - f) * ease * dt; } // on the gas, speed won by any boost runs out slowly; lifting or braking sheds it
+        if (c.Grind <= 0) c.Heat = MathF.Max(0, c.Heat - dt / 3.5f); if (f > top && thr >= 0) { float ease = thr <= 0 || flats > 0 ? 1.3f : 0.5f - 0.28f * MathF.Min(1, c.Flow); if (slide || c.Heat is > 0.1f and < 0.9f) ease = MathF.Min(ease, 0.5f); f += (top - f) * ease * dt; } // on the gas, speed won by any boost runs out slowly; lifting or braking sheds it
         else if (thr > 0) f += (f < 0 ? 45f : (push ? 58f : c.Boosting ? 62f : 33f * (c.Grind > 0 ? 3 : 1) * kind.Accel * (1 + (c.Kind == CarKind.Race && c.UltT > 0 ? 4f : 1.6f) * c.Draft)) * (1 - f * f / (top * top))) * thr * dt;
         else if (thr < 0) f = f > 0.5f ? f + 44f * thr * dt : MathF.Max(-14f, f + 18f * thr * dt);
         if (thr == 0) f *= MathF.Exp(-(spin ? 1.3f : 0.45f) * dt);
 
         bool drift = (i.B & Btn.Drift) != 0 && f > 13 && !spin;
         // A slide slowly refills nitro and builds up a little speed, both more the longer it is held. Never a push.
-        if ((c.Boosting || c.Hook == 2) && f > 30) c.Flow = MathF.Min(1, c.Flow + dt / (push ? 2 : 3)); else if (drift && MathF.Abs(s) > 4 && i.Throttle > 0) c.Flow = MathF.Min(1, c.Flow + dt / 5); else if (c.Grind > 0) c.Flow = MathF.Min(1, c.Flow + dt / 12); else if (c.Draft > 0.1f) c.Flow = MathF.Min(1, c.Flow + c.Draft * dt / 7); else if (c.Flow < 0.3f && i.Throttle > 0 && f > 0.9f * TopSpeed * kind.Speed) c.Flow = MathF.Min(0.3f, c.Flow + dt / 30); else c.Flow = MathF.Max(0, c.Flow - dt / 16);
+        if ((c.Boosting || c.Hook == 2) && f > 30) c.Flow = c.Flow + dt / (push ? 2 : 3) / MathF.Max(1, c.Flow); else if (drift && MathF.Abs(s) > 4 && i.Throttle > 0) c.Flow = c.Flow + dt / 5 / MathF.Max(1, c.Flow); else if (c.Grind > 0) c.Flow = c.Flow + dt / 12 / MathF.Max(1, c.Flow); else if (c.Draft > 0.1f) c.Flow = c.Flow + c.Draft * dt / 7 / MathF.Max(1, c.Flow); else if (c.Flow < 0.3f && i.Throttle > 0 && f > 0.9f * TopSpeed * kind.Speed) c.Flow = MathF.Min(0.3f, c.Flow + dt / 30); else c.Flow = MathF.Max(0, c.Flow - dt / 16 * MathF.Max(1, c.Flow));
         if (!drift) c.Charge = 0;
         else if (MathF.Abs(s) > 4) { c.Charge = MathF.Min(1.5f, c.Charge + dt); if (!nitro) c.Nitro = MathF.Min(MaxNitro, c.Nitro + (0.3f + 0.25f * c.Charge) * dt); }
         c.Drifting = drift;
@@ -216,7 +216,7 @@ public static class Drive
         float before = c.Vel.Length(); c.Vel = fwd * f + right * s2;
         if (drift && !c.Boosting)
         {   // A slide holds its speed and gains a little the longer it goes on.
-            float now = c.Vel.Length(), hold = i.Throttle <= 0 ? MathF.Min(now, before) : before > top ? MathF.Max(top, before - (before - top) * 0.5f * dt) : before + (MathF.Max(0, 8 * (1 - before / 30)) + 4.5f * c.Flow * Math.Clamp((top - before) / 4, 0, 1)) * dt; if (now > 1) c.Vel *= hold / now;
+            float now = c.Vel.Length(), hold = i.Throttle <= 0 ? MathF.Min(now, before) : before > top ? MathF.Max(top, before - (before - top) * 0.5f * dt) : before + (MathF.Max(0, 8 * (1 - before / 30)) + 4.5f * MathF.Min(1, c.Flow) * Math.Clamp((top - before) / 4, 0, 1)) * dt; if (now > 1) c.Vel *= hold / now;
         }
         if (slip) { float now = c.Vel.Length(), cap = MathF.Max(before, top); if (now > cap) c.Vel *= cap / now; if (i.Throttle > 0 && now < before && before <= top && now > 1) c.Vel *= before / now; }
 
@@ -261,7 +261,7 @@ public static class Drive
         }
         if (!flew && steep > 0.05f && !spin)
         {   // Climbing costs a little speed. Coming down gives back more, and some of it stays as momentum.
-            float drop = -Vector2.Dot(c.Vel, Track.N[k]) * MathF.Sign(lat) * steep, sp = c.Vel.Length(); if (sp > 12) { c.Vel *= 1 + (drop > 0 ? 0.95f : 0.22f) * drop * dt / sp; if (drop > 0) c.Flow = MathF.Min(1, c.Flow + drop * 0.045f * dt); }
+            float drop = -Vector2.Dot(c.Vel, Track.N[k]) * MathF.Sign(lat) * steep, sp = c.Vel.Length(); if (sp > 12) { c.Vel *= 1 + (drop > 0 ? 0.95f : 0.22f) * drop * dt / sp; if (drop > 0) c.Flow += drop * 0.045f * dt / MathF.Max(1, c.Flow); }
         }
         if (!flew && tilt > 0.3f && f > 20 && !nitro) c.Nitro = MathF.Min(MaxNitro, c.Nitro + 0.55f * dt);
         bool rail = !flew && Track.Cur.Rail[k, lat > 0 ? 1 : 0]; if (rail && !spin && f > 12 && MathF.Abs(lat) > Track.Half - 2.5f) c.Boost = MathF.Max(c.Boost, 0.7f);

@@ -47,7 +47,7 @@ static partial class Program
                 if (Has("--armed") && h1.W.Racers[0] is { } me0) { ref var c = ref me0.S; c.Ammo = 60; c.Nitro = 3; if (c.Rockets == 0) c.Rockets = 2; if (c.Mines == 0) c.Mines = 2; if (c.Shields == 0) c.Shields = 1; if (c.UltT <= 0) c.Ult = 1; if (c.Strips == 0) c.Strips = 1; if (c.Oils == 0) c.Oils = 1; if ((Arg("--do") ?? "").Contains("metal") && c.Metal < 2) c.Metal = 6; if ((Arg("--do") ?? "").Contains("blade")) c.Blades = 9; if ((Arg("--do") ?? "").Contains("hurt")) c.Hp = 18; if ((Arg("--do") ?? "").Contains("flat")) c.Flat = 9; }
             }
             if ((Arg("--do") ?? "").Contains("boom")) R.TestBoom(S?.V); Update(dt, auto, Arg("--do") ?? "");
-            bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
+            bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw); R.Photos();
             { var nw = inLobby ? S!.Link == null ? "SOLO" : "LOBBY" : menuWords[screen == Screen.Join ? 2 : menuSel]; if (R.Showroom && nw != word) { word = nw; wordAge = 0; } }
             BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, 430); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
             if (shots.Count > 0 && Time >= shots[0]) { var img = LoadImageFromScreen(); ExportImage(img, Arg("--out") + shots[0].ToString("0.000") + ".png"); UnloadImage(img); shots.RemoveAt(0); }
@@ -176,25 +176,26 @@ static partial class Program
     static readonly string[] ultText = ["Leaves slippery ice behind you", "Blocks the road, only one gap", "Mends your tyres and charges", "Rides up and drives over others", "Hooks a car or wall, pulls you in", "Huge slipstream, also from far back"];
     static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click"];
     static readonly float[] statBar = new float[4];
-    static readonly float[] nameBig = new float[6];
-    /// <summary>The car choice, straight on the picture: the names as a list with the chosen one large, its values as ticks like on the speedometer, and its ultimate beside the car.</summary>
+    static readonly float[] pickIn = new float[6];
+    /// <summary>The car choice, straight on the picture: a photo of every car, the chosen one on a bright plate, its name in large letters, its values as ticks like on the speedometer, and its ultimate beside the car.</summary>
     static void Garage(float x, float y)
     {
-        float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 130; var ca = Mix(Tone(StageA), Paper, 0.35f);
+        float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 132; var ca = Mix(Tone(StageA), Paper, 0.35f);
         if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) { kind = (byte)((kind + d) % n); SaveName(); } }
+        const float cw = 120, ch = 66, cg = 6; Cap("Choose your car", x, y, ca, 0, 19); float kx = x + 3 * cw + 2 * cg - KeyW("W") - KeyW("S") - 4; Key("W", kx, y - 1); Key("S", kx + KeyW("W") + 4, y - 1); y += 28;
         for (int i = 0; i < n; i++)
         {
-            float a = nameBig[i] += ((i == kind ? 1 : 0) - nameBig[i]) * (1 - MathF.Exp(-16 * dt)), h = 25 + 21 * a; bool o = Zone(x - 8, y, 320, h); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); }
-            Lean(CarKind.All[i].Name.ToUpperInvariant(), x, y + h / 2, 15 + 21 * a, Mix(o ? Paper : new(128, 134, 154, 255), Paper, a)); y += h;
+            float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-16 * dt)), bx = x + i % 3 * (cw + cg), by = y + i / 3 * (ch + cg); bool o = Zone(bx, by, cw, ch); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); }
+            Card(bx, by, cw, ch, ca, MathF.Max(a * 0.8f, o ? 0.3f : 0), a); var t = R.Thumb(i); float s = 1 + 0.10f * MathF.Max(a, o ? 0.6f : 0); if (t.Id != 0) DrawTexturePro(t, new(0, 0, t.Width, -t.Height), new((bx + cw / 2 - cw * s / 2) * U, (by + ch / 2 - ch * s / 2) * U, cw * s * U, ch * s * U), default, 0, Color.White); if (t.Id != 0) { BeginBlendMode(BlendMode.Additive); DrawTexturePro(t, new(0, 0, t.Width, -t.Height), new((bx + cw / 2 - cw * s / 2) * U, (by + ch / 2 - ch * s / 2) * U, cw * s * U, ch * s * U), default, 0, new Color(255, 255, 255, 110)); EndBlendMode(); }
         }
+        y += 2 * ch + cg + 32; Lean(CarKind.All[kind].Name.ToUpperInvariant(), x, y, 40, Paper); y += 14;
         var k = CarKind.All[kind]; y += 16; var bars = new (string name, float v)[] { ("Speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
         for (int i = 0; i < 4; i++)
         {
             float want = Math.Clamp(bars[i].v, 0.08f, 1); statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * dt)); Cap(bars[i].name, x, y, Soft, 0, 15); const int ticks = 30; int on = Math.Max(1, (int)MathF.Round(statBar[i] * ticks));
             for (int t = 0; t < ticks; t++) { bool big = t % 5 == 4 || t == 0; float th = big ? 11 : 7; DrawLineEx(new Vector2(x + 112 + t * 6, y + 13 - th) * U, new Vector2(x + 112 + t * 6, y + 13) * U, 2 * U, t < on ? Paper : new Color(255, 255, 255, 44)); } y += 22;
         }
-        T(traits[kind], x, y + 4, 17, Paper);
-        float ux = sw - 48, uy = SH - 300; UltIcon(kind, ux - 32, uy, 30, 1, true, ""); Lean(k.UltName, ux, uy + 54, 19, Paper, 2); T(ultText[kind], ux, uy + 68, 17, Mix(Soft, Paper, 0.45f), 2);
+        float ux = sw - 48, uy = SH - 322; UltIcon(kind, ux - 32, uy, 30, 1, true, ""); Lean(k.UltName, ux, uy + 54, 19, Paper, 2); T(ultText[kind], ux, uy + 68, 17, Mix(Soft, Paper, 0.45f), 2); T(traits[kind], ux, uy + 92, 17, ca, 2);
     }
     /// <summary>All keys on one page, so that the front page stays empty.</summary>
     static void Controls()
@@ -315,7 +316,7 @@ static partial class Program
     static void Perk(in Car c, float x, float y, float dt)
     {
         float grind = c.GrindBonus, draft = c.DraftBonus, flow = c.FlowBonus, best = MathF.Max(grind, MathF.Max(draft, flow)); bool on = best > 0.012f; if (on) perkName = best == grind ? "GRIND" : best == draft ? "SLIPSTREAM" : c.Drifting ? "DRIFT" : "MOMENTUM";
-        perk += ((on ? 1 : 0) - perk) * (1 - MathF.Exp(-9 * dt)); perkWas += ((on ? c.Bonus : 0) - perkWas) * (1 - MathF.Exp(-9 * dt)); if (perk < 0.03f) return; float w = 148; Over(perkName, x - w / 2, y - 21, 17, Blend(Paper, perk)); Over($"+{perkWas * 100:0}%", x + w / 2, y - 21, 17, Blend(Accent, perk), 2); Rect(x - w / 2, y, w, 3, Blend(Night, 0.6f * perk)); Rect(x - w / 2, y, w * Math.Clamp(perkWas / 0.5f, 0, 1), 3, Blend(Accent, perk));
+        perk += ((on ? 1 : 0) - perk) * (1 - MathF.Exp(-9 * dt)); perkWas += ((on ? c.Bonus : 0) - perkWas) * (1 - MathF.Exp(-9 * dt)); if (perk < 0.03f) return; float w = 148; Over(perkName, x - w / 2, y - 21, 17, Blend(Paper, perk)); Over($"+{perkWas * 100:0}%", x + w / 2, y - 21, 17, Blend(Accent, perk), 2); Rect(x - w / 2, y, w, 3, Blend(Night, 0.6f * perk)); Rect(x - w / 2, y, w * (1 - MathF.Exp(-perkWas * 2.2f)), 3, Blend(Accent, perk));
     }
     /// <summary>Balance on the rail: keep the mark in the middle.</summary>
     static void Balance(in Car c, float x, float y)
