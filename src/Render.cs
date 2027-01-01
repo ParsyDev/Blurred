@@ -148,7 +148,7 @@ public sealed unsafe partial class Render
                 if (MathF.Max(w0, w1) > 0.25f && !(w0 > 8 && w1 <= 0)) continue;
                 if (tk.Rail[i, (s + 1) / 2]) { float e0 = s * (h - 1.5f), e1 = s * (h - 0.2f); if (i % 2 == 0) b.Quad(V(i, MathF.Min(e0, e1), 0.03f), V(i, MathF.Max(e0, e1), 0.03f), V(i + 1, MathF.Max(e0, e1), 0.03f), V(i + 1, MathF.Min(e0, e1), 0.03f), new Color(255, 196, 40, 150)); } // marks on the road show how close you have to be
                 // Crash barrier: a folded steel beam on posts. Only boost rails glow.
-                bool gold = tk.Rail[i, (s + 1) / 2]; var steel = gold ? new Color(255, 196, 40, 150) : new Color(168, 175, 186, 130); Vector3 B(int z, int k) => V(z, s * (h + beam[k].X), beam[k].Y);
+                bool gold = tk.Rail[i, (s + 1) / 2]; var steel = gold ? new Color(255, 196, 40, 150) : new Color(168, 175, 186, 131); Vector3 B(int z, int k) => V(z, s * (h + beam[k].X), beam[k].Y);
                 for (int k = 0; k < beam.Length - 1; k++)
                 {   // pressed steel: the folds are rounded, so the light runs across them
                     Vector3 Nb(int z, int q) { var t = beam[Math.Min(q + 1, beam.Length - 1)] - beam[Math.Max(q - 1, 0)]; var nn = Track.N[z % n]; return Vector3.Normalize(new Vector3(nn.X, 0, nn.Y) * (-s * MathF.Abs(t.Y)) + Vector3.UnitY * (t.X * MathF.Sign(t.Y))); }

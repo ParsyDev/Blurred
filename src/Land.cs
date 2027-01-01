@@ -82,7 +82,7 @@ public sealed unsafe partial class Render
         int n = 6 + g.Next(3); float turn = g.NextSingle() * 6.28f; var lean = new Vector2(g.NextSingle() - 0.5f, g.NextSingle() - 0.5f) * 0.55f; var ang = new float[n]; var rad = new float[n]; for (int i = 0; i < n; i++) { ang[i] = turn + (i + (g.NextSingle() - 0.5f) * 0.55f) * MathF.Tau / n; rad[i] = r * (0.78f + 0.40f * g.NextSingle()); }
         float[] up = [0, 0.62f, 0.88f, 1], wide = [1.10f, 0.92f, 0.66f, 0.30f]; var tip = new float[n]; for (int i = 0; i < n; i++) tip[i] = (g.NextSingle() - 0.5f) * 0.20f; Vector3 V(int i, int k) { i %= n; float y = up[k] + (k > 0 ? tip[i] * (k == 1 ? 1 : 0.6f) : 0), s = rad[i] * wide[k]; return at + new Vector3(MathF.Cos(ang[i]) * s + lean.X * h * y, h * y, MathF.Sin(ang[i]) * s + lean.Y * h * y); }
         var mid = at + new Vector3(lean.X * h * 0.5f, h * 0.45f, lean.Y * h * 0.5f); 
-        for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) { Face(b, V(i, k), V(i, k + 1), V(i + 1, k + 1), mid, 0, 1, 0); Face(b, V(i, k), V(i + 1, k + 1), V(i + 1, k), mid, 0, 0, 1); } for (int i = 1; i + 1 < n; i++) Face(b, V(0, 3), V(i, 3), V(i + 1, 3), mid, 0, i + 2 < n ? 1 : 0, i > 1 ? 1 : 0);
+        for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) { Face(b, V(i, k), V(i, k + 1), V(i + 1, k + 1), mid, k == 2 ? 0 : 1, 1, 0); Face(b, V(i, k), V(i + 1, k + 1), V(i + 1, k), mid, 0, 1, 1); } for (int i = 1; i + 1 < n; i++) Face(b, V(0, 3), V(i, 3), V(i + 1, 3), mid, 0, i + 2 < n ? 1 : 0, i > 1 ? 1 : 0);
     }
     /// <summary>One flat side of clear ice. The colours tell the shader how far the edges are; a 1 hides the edge opposite that corner.</summary>
     static void Face(Builder b, Vector3 x, Vector3 y, Vector3 z, Vector3 mid, int hx, int hy, int hz)

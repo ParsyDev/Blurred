@@ -49,7 +49,7 @@ static partial class Program
             if ((Arg("--do") ?? "").Contains("boom")) R.TestBoom(S?.V); Update(dt, auto, Arg("--do") ?? "");
             bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
             { var nw = inLobby ? S!.Link == null ? "SOLO" : "LOBBY" : menuWords[screen == Screen.Join ? 2 : menuSel]; if (R.Showroom && nw != word) { word = nw; wordAge = 0; } }
-            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, screen == Screen.Join || inLobby && S!.Link != null ? 430 : 48); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
+            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, 430); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
             if (shots.Count > 0 && Time >= shots[0]) { var img = LoadImageFromScreen(); ExportImage(img, Arg("--out") + shots[0].ToString("0.000") + ".png"); UnloadImage(img); shots.RemoveAt(0); }
             if (quit > 0 && Time > quit) break;
         }
@@ -176,15 +176,25 @@ static partial class Program
     static readonly string[] ultText = ["Leaves slippery ice behind you", "Blocks the road, only one gap", "Mends your tyres and charges", "Rides up and drives over others", "Hooks a car or wall, pulls you in", "Huge slipstream, also from far back"];
     static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click"];
     static readonly float[] statBar = new float[4];
-    /// <summary>The car choice on the front page: name, one box per car and what its ultimate does.</summary>
+    static readonly float[] nameBig = new float[6];
+    /// <summary>The car choice, straight on the picture: the names as a list with the chosen one large, its values as ticks like on the speedometer, and its ultimate beside the car.</summary>
     static void Garage(float x, float y)
     {
-        var k = CarKind.All[kind]; y -= 118; var ca = Mix(Tone(StageA), Paper, 0.25f); Card(x - 16, y - 14, 380, 302, ca, 0, 0, 12); Lean(k.Name.ToUpperInvariant(), x, y + 14, 30, Paper); int n = CarKind.All.Length;
-        for (int i = 0; i < n; i++) { float bx = x + i * 59, by = y + 38; bool on = i == kind, o = Zone(bx, by, 53, 48); Card(bx, by, 53, 48, on ? ca : Steel, on ? 1 : o ? 0.35f : 0, 0, 7); UltSign(i, bx + 26.5f, by + 24, 14, on || o ? Paper : Soft); if (o && Clicked && !on) { kind = (byte)i; SaveName(); } }
-        // The real values of this car, each bar easing to its new length.
-        var bars = new (string name, float v)[] { ("Top speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
-        for (int i = 0; i < 4; i++) { float want = Math.Clamp(bars[i].v, 0.08f, 1), by = y + 102 + i * 24; statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * GetFrameTime())); Cap(bars[i].name, x, by, Soft); Bar(x + 122, by + 5, 226, 6, statBar[i], Mix(Tone(StageB), ca, 0.35f), Mix(ca, Paper, 0.45f)); }
-        Cap("Special", x, y + 204, Soft); T(traits[kind], x + 122, y + 203, 17, Paper); Cap("Ultimate", x, y + 232, Soft); T(k.UltName, x + 122, y + 231, 17, ca); T(ultText[kind], x + 122, y + 253, 17, Paper);
+        float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 130; var ca = Mix(Tone(StageA), Paper, 0.35f);
+        if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) { kind = (byte)((kind + d) % n); SaveName(); } }
+        for (int i = 0; i < n; i++)
+        {
+            float a = nameBig[i] += ((i == kind ? 1 : 0) - nameBig[i]) * (1 - MathF.Exp(-16 * dt)), h = 25 + 21 * a; bool o = Zone(x - 8, y, 320, h); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); }
+            Lean(CarKind.All[i].Name.ToUpperInvariant(), x, y + h / 2, 15 + 21 * a, Mix(o ? Paper : new(128, 134, 154, 255), Paper, a)); y += h;
+        }
+        var k = CarKind.All[kind]; y += 16; var bars = new (string name, float v)[] { ("Speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
+        for (int i = 0; i < 4; i++)
+        {
+            float want = Math.Clamp(bars[i].v, 0.08f, 1); statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * dt)); Cap(bars[i].name, x, y, Soft, 0, 15); const int ticks = 30; int on = Math.Max(1, (int)MathF.Round(statBar[i] * ticks));
+            for (int t = 0; t < ticks; t++) { bool big = t % 5 == 4 || t == 0; float th = big ? 11 : 7; DrawLineEx(new Vector2(x + 112 + t * 6, y + 13 - th) * U, new Vector2(x + 112 + t * 6, y + 13) * U, 2 * U, t < on ? Paper : new Color(255, 255, 255, 44)); } y += 22;
+        }
+        T(traits[kind], x, y + 4, 17, Paper);
+        float ux = sw - 48, uy = SH - 300; UltIcon(kind, ux - 32, uy, 30, 1, true, ""); Lean(k.UltName, ux, uy + 54, 19, Paper, 2); T(ultText[kind], ux, uy + 68, 17, Mix(Soft, Paper, 0.45f), 2);
     }
     /// <summary>All keys on one page, so that the front page stays empty.</summary>
     static void Controls()
@@ -268,7 +278,7 @@ static partial class Program
             if (race)
             {
                 if (Music.Now is { } song && Music.Volume > 0 && Music.Age < 6) { float a = Math.Clamp(MathF.Min(Music.Age * 3, 6 - Music.Age), 0, 1); Over(song.Title, 44, 40, 20, Blend(Paper, a)); Over(song.Artist, 44, 64, 16, Blend(Soft, a)); }
-                float rx = sw - 44; var on = v.Cars.Where(c => c.On).OrderBy(c => c.Place).ToArray(); Lean(Track.Cur.Def.Name.ToUpperInvariant() + (v.Pace == 1 ? "" : "  " + World.Paces[v.Pace].name), rx, 42, 21, Paper, 2); Over(Clock(v.RaceTime), rx, 60, 29, Paper, 2); string lap = $"{Math.Clamp((int)MathF.Floor(me.Progress / Track.Length) + 1, 1, v.Laps)}/{v.Laps}"; Over(lap, rx, 94, 29, Paper, 2); Over("LAP", rx - W(lap, 29) - 12, 96, 18, Soft, 2);
+                float rx = sw - 44; Shade(rx - 70, 96, 210, 0.42f); var on = v.Cars.Where(c => c.On).OrderBy(c => c.Place).ToArray(); Lean(Track.Cur.Def.Name.ToUpperInvariant() + (v.Pace == 1 ? "" : "  " + World.Paces[v.Pace].name), rx, 42, 21, Paper, 2); Over(Clock(v.RaceTime), rx, 60, 29, Paper, 2); string lap = $"{Math.Clamp((int)MathF.Floor(me.Progress / Track.Length) + 1, 1, v.Laps)}/{v.Laps}"; Over(lap, rx, 94, 29, Paper, 2); Over("LAP", rx - W(lap, 29) - 12, 96, 18, Soft, 2);
                 float z = 66 * (1 + 0.35f * MathF.Exp(-7 * placeAge)); string of = "/" + on.Length, pos = Math.Max(1, me.Place).ToString(); Over(of, rx, 138, 44, Paper, 2); float ox = rx - W(of, 44) - 3; Over(pos, ox, 157 - z / 2, z, new(255, 206, 72, 255), 2); Over("POS", ox - W(pos, 66) - 12, 140, 18, Soft, 2);
                 if (showAll || IsKeyDown(KeyboardKey.Tab)) { float y = sh / 2 - on.Length * 15; Rect(40, y - 12, 250, on.Length * 30 + 24, Blend(Night, 0.78f)); foreach (var o in on) { Rect(40, y + 4, 3, 22, Render.Colors[Array.IndexOf(v.Cars, o)]); Over(o.Place.ToString(), 66, y + 5, 20, o == me ? Accent : Soft, 1); Over(o.Name, 88, y + 5, 20, o == me ? Accent : o.S.Alive ? Paper : Soft); Over(o.Wrecks.ToString(), 276, y + 5, 20, Soft, 2); y += 30; } }
                 if (v.EndTimer > 0 && me.FinishPlace == 0) Big($"{MathF.Ceiling(v.EndTimer)}", sw / 2, 100, 40, Color.White, Red, 1);

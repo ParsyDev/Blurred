@@ -18,7 +18,7 @@ static unsafe class Ui
     static void U3(Shader s, string n, Vector3 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec3);
     static void U1(Shader s, string n, float v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Float);
     /// <summary>Dark glass with a coloured rim, the basic shape of this UI. lit makes it glow, solid fills it with the colour.</summary>
-    public static void Card(float x, float y, float w, float h, Color c, float lit = 0, float solid = 0, float round = 9)
+    public static void Card(float x, float y, float w, float h, Color c, float lit = 0, float solid = 0, float round = 3)
     {
         float pad = lit > 0.01f ? 28 : 2, H = GetScreenHeight(); BeginShaderMode(card); U2(card, "mid", new((x + w / 2) * U, H - (y + h / 2) * U)); U2(card, "dim", new Vector2(w, h) / 2 * U); U3(card, "tint", new Vector3(c.R, c.G, c.B) / 255); U1(card, "lit", lit); U1(card, "solid", solid); U1(card, "k", U); U1(card, "round", MathF.Min(round, h / 2) * U); U1(card, "fade", c.A / 255f);
         DrawRectangleRec(new((x - pad) * U, (y - pad) * U, (w + 2 * pad) * U, (h + 2 * pad) * U), Color.White); EndShaderMode(); if (solid > 0.5f) Plates.Add(new Vector4(x + w / 2, y + h / 2, w / 2, h / 2) * U);
@@ -149,14 +149,14 @@ static unsafe class Ui
     public static void Frame(float x, float y, float w, float h, float t, Color c) => DrawRectangleLinesEx(new(x * U, y * U, w * U, h * U), t * U, c);
     static void RR(float x, float y, float w, float h, float r, Color c) { Mark(x, y, w, h, c); DrawRectangleRounded(new(x * U, y * U, w * U, h * U), Math.Clamp(2 * r / MathF.Min(w, h), 0, 1), 10, c); }
     public static bool Over(float x, float y, float w, float h) { var m = Mouse; return m.X >= x && m.X < x + w && m.Y >= y && m.Y < y + h; }
-    public static void Box(float x, float y, float w, float h, float _ = 0) { Card(x, y, w, h, Accent, 0, 0, 12); OverUi |= Over(x, y, w, h); }
+    public static void Box(float x, float y, float w, float h, float _ = 0) { Card(x, y, w, h, Accent); OverUi |= Over(x, y, w, h); }
     /// <summary>style 0 normal, 1 main action (accent), 2 leave or cancel.</summary>
     public static void Row(float x, float y, float w, float h, Color tick, bool mine) { Skew(x, y, w, h, mine ? Paper : Panel); Skew(x + w, y, 5, h, tick); }
     public static bool Button(string s, float x, float y, float w, float h, bool on = true, int style = 0)
     {
         bool o = on && Over(x, y, w, h); OverUi |= Over(x, y, w, h); bool hit = o && Clicked; string id = s + (int)x + (int)y; hover.TryGetValue(id, out float a); a += ((o ? 1 : 0) - a) * (1 - MathF.Exp(-20 * GetFrameTime())); hover[id] = a; 
         Color bg = !on ? new(30, 32, 40, 255) : style == 1 ? Mix(Accent, Paper, a) : style == 2 ? Mix(Slate, Red, a) : Mix(Slate, Paper, a), fg = !on ? new(96, 100, 116, 255) : style == 1 ? Ink : style == 2 ? Paper : Mix(Paper, Ink, a);
-        if (style == 1 && on) Card(x, y, w, h, bg, 0.7f + 0.3f * a, 1, 9); else Card(x, y, w, h, style == 2 ? Mix(Steel, Red, a) : on ? Mix(Steel, Accent, a) : Slate, on ? a : 0, 0, MathF.Min(9, h * 0.2f)); if (style != 1) fg = on ? Paper : new(96, 100, 116, 255); float z = MathF.Min(h * 0.58f, 30); s = s.ToUpperInvariant(); if (style == 1) { z = MathF.Min(h * 0.42f, 28); while (FatW(s, z) > w - 24 && z > 7) z -= 0.5f; Lean(s, x + w / 2, y + h / 2, z, fg, 1); } else { while (W(s, z) > w - 14 && z > 7) z -= 0.5f; T(s, x + w / 2, y + h / 2 - z * 0.5f, z, fg, 1); } return hit;
+        if (style == 1 && on) Card(x, y, w, h, bg, 0.7f + 0.3f * a, 1); else Card(x, y, w, h, style == 2 ? Mix(Steel, Red, a) : on ? Mix(Steel, Accent, a) : Slate, on ? a : 0); if (style != 1) fg = on ? Paper : new(96, 100, 116, 255); float z = MathF.Min(h * 0.58f, 30); s = s.ToUpperInvariant(); if (style == 1) { z = MathF.Min(h * 0.42f, 28); while (FatW(s, z) > w - 24 && z > 7) z -= 0.5f; Lean(s, x + w / 2, y + h / 2, z, fg, 1); } else { while (W(s, z) > w - 14 && z > 7) z -= 0.5f; T(s, x + w / 2, y + h / 2 - z * 0.5f, z, fg, 1); } return hit;
     }
     public static void Bar(float x, float y, float w, float h, float f, Color c)
     {
@@ -164,7 +164,7 @@ static unsafe class Ui
     }
     public static float Tag(string label, string val, float x, float y, float h, Color bg)
     { float lw = FatW(label, h * 0.42f) + 24, vw = FatW(val, h * 0.72f) + 26; Skew(x, y, lw + vw, h, Panel); Lean(label, x + 12, y + h / 2, h * 0.42f, Soft); Lean(val, x + lw + 5, y + h / 2, h * 0.72f, bg); return lw + vw; }
-    public static void Key(string k, float x, float y) { float w = KeyW(k); Card(x, y, w, 22, Steel, 0.25f, 0, 5); T(k, x + w / 2, y + 3.5f, 15, Paper, 1); }
+    public static void Key(string k, float x, float y) { float w = KeyW(k); Card(x, y, w, 22, Steel, 0.25f); T(k, x + w / 2, y + 3.5f, 15, Paper, 1); }
     public static float KeyW(string k) => MathF.Max(24, W(k, 15) + 14);
 
     /// <summary>Menu backdrop: charcoal with one huge dotted word behind the car.</summary>
