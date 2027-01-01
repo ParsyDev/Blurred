@@ -180,8 +180,8 @@ static unsafe class Ui
     public static bool Tile(string id, string over, string title, float x, float y, float w, float h, Color c, bool sel, out bool hot)
     {
         hot = Zone(x, y, w, h); hover.TryGetValue(id, out float a); a += ((sel ? 1 : 0) - a) * (1 - MathF.Exp(-16 * GetFrameTime())); hover[id] = a;
-        y -= 4 * a; Card(x, y, w, h, c, MathF.Max(a, hot ? 0.35f : 0));
-        float z = 27; while (FatW(title, z) > w - 36) z -= 0.5f; Cap(over, x + 18, y + h - 64, Mix(Mix(Soft, c, 0.35f), Paper, a * 0.75f), 0, 17); Lean(title, x + 18, y + h - 29, z, Paper); return hot && Clicked;
+        y -= 4 * a; Card(x, y, w, h, c, hot && !sel ? 0.25f : a * 0.8f, a);
+        float z = 27; while (FatW(title, z) > w - 36) z -= 0.5f; Cap(over, x + 18, y + h - 64, Mix(Mix(Soft, c, 0.35f), Ink, a), 0, 17); Lean(title, x + 18, y + h - 29, z, Mix(Paper, Ink, a)); return hot && Clicked;
     }
     /// <summary>A setting as a tile: caption, large value, arrows in the corner.</summary>
     public static void Choice(string cap, string val, float x, float y, float w, float h, Action<int>? go, string less = "<", string more = ">")

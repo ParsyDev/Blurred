@@ -66,8 +66,8 @@ public sealed unsafe partial class Render
             else { float q = t * MathF.PI / 2; w = (0.25f + 0.75f * MathF.Cos(q)) * MathF.Sqrt(MathF.Max(0, 1 - MathF.Pow(t, 5))) * (1 + 0.95f * low + 0.16f * fine); y = MathF.Sin(q); }
             if (kind == 2)
             {   // a range with several summits: ridges run down from them, so no two sides look alike
-                float q = 1 - t, lx = cx * r * 1.25f * q, lz = cz * r * 0.9f * q, f = 2.4f / r, m = 0, amp = 0.55f; for (int o = 0; o < 4; o++) { float v = 1 - MathF.Abs(Nz(lx * f + sx, lz * f + sy, seed + o) * 2 - 1); m += v * v * amp; amp *= 0.48f; f *= 2.07f; }
-                p[i, k] = at + new Vector3(lx, h * MathF.Pow(Ease(1.02f, 0, q), 0.9f) * (0.38f + 0.72f * m), lz); continue;
+                float q = 1 - t, lx = cx * r * 1.55f * q, lz = cz * r * 0.95f * q, f = 2.4f / r, m = 0, amp = 0.55f; for (int o = 0; o < 4; o++) { float v = 1 - MathF.Abs(Nz(lx * f + sx, lz * f + sy, seed + o) * 2 - 1); m += v * v * amp; amp *= 0.48f; f *= 2.07f; }
+                p[i, k] = at + new Vector3(lx, h * MathF.Pow(Ease(1.02f, 0, q), 0.72f) * (0.16f + 0.94f * m), lz); continue;
             }
             p[i, k] = at + new Vector3(cx * r * w, y * h, cz * r * w);
         }
@@ -79,9 +79,10 @@ public sealed unsafe partial class Render
     /// <summary>A block of ice: an uneven prism with cut corners and large clean faces to look through.</summary>
     static void Berg(Builder b, Vector3 at, float r, float h, Random g)
     {
-        int n = 6 + g.Next(3); float turn = g.NextSingle() * 6.28f; var lean = new Vector2(g.NextSingle() - 0.5f, g.NextSingle() - 0.5f) * 0.55f; var ang = new float[n]; var rad = new float[n]; for (int i = 0; i < n; i++) { ang[i] = turn + (i + (g.NextSingle() - 0.5f) * 0.55f) * MathF.Tau / n; rad[i] = r * (0.78f + 0.40f * g.NextSingle()); }
-        float[] up = [0, 0.62f, 0.88f, 1], wide = [1.10f, 0.92f, 0.66f, 0.30f]; var tip = new float[n]; for (int i = 0; i < n; i++) tip[i] = (g.NextSingle() - 0.5f) * 0.20f; Vector3 V(int i, int k) { i %= n; float y = up[k] + (k > 0 ? tip[i] * (k == 1 ? 1 : 0.6f) : 0), s = rad[i] * wide[k]; return at + new Vector3(MathF.Cos(ang[i]) * s + lean.X * h * y, h * y, MathF.Sin(ang[i]) * s + lean.Y * h * y); }
-        var mid = at + new Vector3(lean.X * h * 0.5f, h * 0.45f, lean.Y * h * 0.5f); 
+        int n = 5 + g.Next(3); float turn = g.NextSingle() * 6.28f, fall = g.NextSingle() * 6.28f, steep = 0.16f + 0.26f * g.NextSingle(); var lean = new Vector2(g.NextSingle() - 0.5f, g.NextSingle() - 0.5f) * 0.45f; var ang = new float[n]; var rad = new float[n]; for (int i = 0; i < n; i++) { ang[i] = turn + (i + (g.NextSingle() - 0.5f) * 0.7f) * MathF.Tau / n; rad[i] = r * (0.66f + 0.55f * g.NextSingle()); }
+        float[] wide = [1.10f, 0.94f, 0.80f, 0.40f]; // broken off along one slanting plane
+        Vector3 V(int i, int k) { i %= n; float s = rad[i] * wide[k], top = 0.78f + steep * MathF.Cos(ang[i] - fall) * s / r, y = k == 0 ? 0 : k == 1 ? top * 0.90f : top; return at + new Vector3(MathF.Cos(ang[i]) * s + lean.X * h * y, h * y, MathF.Sin(ang[i]) * s + lean.Y * h * y); }
+        var mid = at + new Vector3(lean.X * h * 0.4f, h * 0.38f, lean.Y * h * 0.4f);
         for (int i = 0; i < n; i++) for (int k = 0; k < 3; k++) { Face(b, V(i, k), V(i, k + 1), V(i + 1, k + 1), mid, k == 2 ? 0 : 1, 1, 0); Face(b, V(i, k), V(i + 1, k + 1), V(i + 1, k), mid, 0, 1, 1); } for (int i = 1; i + 1 < n; i++) Face(b, V(0, 3), V(i, 3), V(i + 1, 3), mid, 0, i + 2 < n ? 1 : 0, i > 1 ? 1 : 0);
     }
     /// <summary>One flat side of clear ice. The colours tell the shader how far the edges are; a 1 hides the edge opposite that corner.</summary>

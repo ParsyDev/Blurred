@@ -37,7 +37,7 @@ static class Shaders
         float haze(float dist, float y, float fog) { if (theme < 2) return (1.0 - exp(-pow(dist / (430.0 * fog), 1.5))) * mix(1.0, 0.80, smoothstep(10.0, 90.0, y)); if (theme != 4) return smoothstep(110.0 * fog, 520.0 * fog, dist); return (1.0 - exp(-pow(dist / (330.0 * fog), 1.35))) * mix(1.0, 0.72, smoothstep(15.0, 110.0, y)); }
         vec3 sky(vec3 d) {
             float y = max(d.y, 0.0); vec3 c = mix(horizon(), zenith(), pow(y, 0.55)); if (d.y < 0.0) c = mix(horizon(), horizon() * 0.35, min(1.0, -d.y * 5.0));
-            if (theme == 9) { float a = smoothstep(0.17, 0.0, abs(d.y - 0.62 - d.x * 0.1)) + 0.9 * smoothstep(0.10, 0.0, abs(d.y - 0.27)) * step(0.0, d.z) ; vec3 w = a * vec3(1.35); w += accent2 * smoothstep(0.30, 0.0, abs(d.x + 0.60)) * smoothstep(-0.05, 0.15, d.y) * 1.5 + accent * smoothstep(0.26, 0.0, abs(d.x - 0.66)) * smoothstep(-0.05, 0.15, d.y) * 1.3; return c + w; }
+            if (theme == 9) { float a = smoothstep(0.17, 0.0, abs(d.y - 0.62 - d.x * 0.1)) + 0.9 * smoothstep(0.10, 0.0, abs(d.y - 0.27)) * step(0.0, d.z) ; vec3 w = a * vec3(1.35); w += accent2 * smoothstep(0.30, 0.0, abs(d.x + 0.60)) * smoothstep(-0.05, 0.15, d.y) * 0.8 + accent * smoothstep(0.26, 0.0, abs(d.x - 0.66)) * smoothstep(-0.05, 0.15, d.y) * 1.0; return c + w; }
             float s = max(dot(d, SUN), 0.0); return c + sunCol() * (pow(s, 900.0) * 4.0 + pow(s, 24.0) * 0.22);
         }
         """;
@@ -467,7 +467,7 @@ static class Shaders
         void main() { vec2 p = gl_FragCoord.xy - mid, q = abs(p) - dim + round; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round, in1 = smoothstep(0.6, -0.6, d), y = p.y / dim.y * 0.5 + 0.5, x = p.x / dim.x * 0.5 + 0.5;
             vec3 c = mix(vec3(0.040, 0.044, 0.068), tint, 0.045 + 0.030 * y + lit * (0.10 + 0.20 * y + 0.12 * (1.0 - x))); c += tint * exp(d / (11.0 * k)) * 0.24 * lit; c = mix(c, mix(tint * 0.80, mix(tint, vec3(1), 0.18), y), solid);
             float rim = smoothstep(1.5 * k, 0.3 * k, abs(d + 1.0 * k)) * max(lit, solid); c = mix(c, mix(tint, vec3(1), 0.30 * max(lit, solid)), rim);
-            float halo = exp(-max(d, 0.0) / (7.0 * k)) * smoothstep(26.0 * k, 8.0 * k, d) * 0.42 * lit, al = mix(0.80, 0.90, lit); al = mix(mix(al, 1.0, solid), 1.0, rim * 0.6) * in1; float all = max(al, halo * (1.0 - in1)); o = vec4(mix(tint, c, in1), all * fade); }
+            float halo = exp(-max(d, 0.0) / (7.0 * k)) * smoothstep(26.0 * k, 8.0 * k, d) * 0.42 * lit, al = mix(0.88, 0.92, lit); al = mix(mix(al, 1.0, solid), 1.0, rim * 0.6) * in1; float all = max(al, halo * (1.0 - in1)); o = vec4(mix(tint, c, in1), all * fade); }
         """;
     /// <summary>The oversized menu word and its backdrop: one flat colour with a fine, regular dot screen punched in.</summary>
     public const string WordDots = """

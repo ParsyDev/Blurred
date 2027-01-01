@@ -584,7 +584,7 @@ public sealed unsafe partial class Render
         foreach (var q in v.Strips) StripBody(q);
         foreach (var k in v.Rockets) RocketBody(Track.Fold(k.Pos + k.Dir * World.RocketSpeed * v.RocketLead).Stand(k.Ang, 1), 1.15f);
         Rlgl.DisableBackfaceCulling(); for (int i = 0; i < World.Max; i++) if (v.Cars[i] is { On: true } c && c.S.Alive) DrawCar(c, i); Rlgl.EnableBackfaceCulling(); if (inFine) Glass();
-        foreach (var b in shards) if (b.Tyre) Piece(looseTyre, Matrix4x4.CreateScale(MathF.Min(1, b.Life * 3)) * Matrix4x4.CreateFromYawPitchRoll(b.R.X * b.Life, b.R.Y * b.Life, b.R.Z * b.Life) * Matrix4x4.CreateTranslation(b.P)); else Box(new Vector3(1, 0.16f, 0.62f) * (b.Size * 1.25f * MathF.Min(1, b.Life / b.Max * 2.5f)), default, b.C, Matrix4x4.CreateFromYawPitchRoll(b.R.X * b.Life, b.R.Y * b.Life, b.R.Z * b.Life) * Matrix4x4.CreateTranslation(b.P), b.Burns ? 0 : b.C.R + b.C.G + b.C.B > 250 ? 0.30f : 0);
+        foreach (var b in shards) if (b.Tyre) Piece(looseTyre, Matrix4x4.CreateScale(MathF.Min(1, b.Life * 3)) * Matrix4x4.CreateFromYawPitchRoll(b.R.X * b.Life, b.R.Y * b.Life, b.R.Z * b.Life) * Matrix4x4.CreateTranslation(b.P)); else Box(new Vector3(1, 0.16f, 0.62f) * (b.Size * 0.85f * MathF.Min(1, b.Life / b.Max * 2.5f) * Math.Clamp((Vector3.Distance(b.P, Cam.Position) - 5) / 6, 0, 1)), default, b.C, Matrix4x4.CreateFromYawPitchRoll(b.R.X * b.Life, b.R.Y * b.Life, b.R.Z * b.Life) * Matrix4x4.CreateTranslation(b.P), b.Burns ? 0 : b.C.R + b.C.G + b.C.B > 250 ? 0.08f : 0);
 
         for (int i = 0; i < World.Max; i++) if (v.Cars[i] is { On: true } hc && hc.S is { Alive: true, Hook: > 0 })
         {   // the rope

@@ -166,7 +166,7 @@ static partial class Program
         Garage(64, sh - 382);
         // The four ways to play, side by side.
         string[] over = [$"{Track.Cur.Def.Name}, 5 bots", "Invite friends by code", "Code or same wifi", "Draw your own track"], title = ["SOLO RACE", "HOST GAME", "JOIN GAME", "MAP MAKER"]; float gap = 10, first = 1.35f, w = (sw - 96 - gap * 3) / (3 + first), x = 48, y = sh - 184;
-        for (int i = 0; i < 4; i++) { float tw = i == 0 ? w * first : w; if (Tile("main" + i, over[i], title[i], x, y, tw, 108, tiles[i], menuSel == i, out bool hot)) hit = i; if (hot && !open) menuSel = i; if (i == 0) MiniTrack(x + tw - 112, y + 16, 92, 62, menuSel == 0 ? Paper : Soft); x += tw + gap; }
+        for (int i = 0; i < 4; i++) { float tw = i == 0 ? w * first : w; if (Tile("main" + i, over[i], title[i], x, y, tw, 108, tiles[i], menuSel == i, out bool hot)) hit = i; if (hot && !open) menuSel = i; if (i == 0) MiniTrack(x + tw - 112, y + 16, 92, 62, menuSel == 0 ? Ink : Soft); x += tw + gap; }
         if (!was && !open) { if (IsKeyPressed(KeyboardKey.Right) || IsKeyPressed(KeyboardKey.D)) menuSel = (menuSel + 1) % 4; if (IsKeyPressed(KeyboardKey.Left) || IsKeyPressed(KeyboardKey.A)) menuSel = (menuSel + 3) % 4; if (IsKeyPressed(KeyboardKey.Enter)) hit = menuSel; }
         float fx = 48; bool Foot(string k, string s) { float kw = k == "" ? -7 : KeyW(k), fw = kw + W(s, 18) + 30, fy = sh - 56; bool o = Zone(fx, fy, fw, 34); if (k != "") Key(k, fx, fy + 6); T(s, fx + kw + 9, fy + 8, 18, o ? Accent : Paper); fx += fw + 8; return o && Clicked; }
         if (Foot("ENTER", "SELECT")) hit = menuSel; if (Foot("F1", "CONTROLS") || !open && IsKeyPressed(KeyboardKey.F1)) help = true; if (Foot("F11", "FULLSCREEN")) ToggleBorderlessWindowed(); if (Foot("", "QUIT")) wantQuit = true;
@@ -335,7 +335,7 @@ static partial class Program
         if (net)
         {
             int at = 0; foreach (var (c, i) in v.Cars.Select((c, i) => (c, i))) if (c.On)
-            { bool mine = i == v.Me; float x = 48 + at / 4 * 194, y = 76 + at % 4 * 29; at++; var col = Render.Colors[i]; Card(x, y, 186, 25, col, mine ? 0.6f : 0, 0, 6); T(c.Name.ToUpperInvariant(), x + 12, y + 4, 17, Paper); T(mine ? "YOU" : c.Bot ? "BOT" : c.Ping > 0 ? c.Ping + " MS" : "", x + 174, y + 5, 15, mine ? Paper : Mix(Soft, col, 0.4f), 2); }
+            { bool mine = i == v.Me; float x = 48 + at / 4 * 194, y = 76 + at % 4 * 29; at++; var col = Render.Colors[i]; Rect(x, y + 5, 3, 16, col); T(c.Name.ToUpperInvariant(), x + 12, y + 4, 18, mine ? Paper : new(198, 203, 218, 255)); T(mine ? "YOU" : c.Bot ? "BOT" : c.Ping > 0 ? c.Ping + " MS" : "", x + 158, y + 6, 15, mine ? Paper : Soft, 2); }
             if (h != null)
             {
                 var inv = h.Invite; float bx = sw - 48 - 230; if (Button(inv == null ? "Making code..." : "Copy invite code", bx, 24, 230, 42, inv != null)) { SetClipboardText(inv!.Value.ToString()); Note("Invite code copied, send it to your friends"); }
