@@ -11,16 +11,16 @@ public struct CInput { public sbyte Throttle, Steer; public ushort Aim; public B
 /// <param name="Speed">Top speed, 1 is normal.</param><param name="Accel">How hard it pulls.</param><param name="Turn">How well it steers.</param><param name="Tough">How much damage it can take.</param>
 public sealed record CarKind(string Name, string UltName, float ChargeTime, float UltTime, float Speed, float Accel, float Turn, float Tough)
 {
-    public const int Ice = 0, Police = 1, Plated = 2, Muscle = 3, Agent = 4, Race = 5;
+    public const int Ice = 0, Police = 1, Plated = 2, Muscle = 3, Agent = 4, Race = 5, Bike = 6;
     public static readonly CarKind[] All =
     [
         new("Glacier", "ICE TRAIL", 38, 4, 1, 1, 1.03f, 1), new("Interceptor", "ROADBLOCK", 42, 6, 1, 1.06f, 1, 1.08f), new("Ironside", "RAM RUSH", 38, 6, 0.94f, 0.95f, 0.96f, 1.15f),
         new("Brawler", "HIGH RISE", 34, 5.5f, 1.01f, 1.12f, 0.95f, 1), new("Phantom", "GRAPPLE", 26, 0.6f, 0.99f, 1.02f, 1.03f, 0.95f), new("Apex", "SLIPSTREAM", 32, 7, 1.02f, 1.05f, 1.08f, 0.82f),
+        new("Comet", "FIRE TRAIL", 34, 3.5f, 1.01f, 1.12f, 1.07f, 0.76f),
     ];
 }
-/// <summary>A patch of ice on the road. Everyone but its owner slides on it.</summary>
-/// <summary>Something slippery on the road: a patch of the ice trail, or a puddle of oil.</summary>
-public struct Ice { public ushort Id; public Vector2 Pos; public byte Owner; public bool Oil; public float Age; public const float OilRadius = 5.6f, OilLife = 25, OilSlip = 1.7f; public readonly float Size => Oil ? OilRadius : Radius; public readonly float Lasts => Oil ? OilLife : Life; public const float Radius = 3.3f, Life = 9, Gap = 3; }
+/// <summary>Something left on the road that only bothers the others: a patch of the ice trail, a puddle of oil, or a stretch of the motorcycle's fire.</summary>
+public struct Ice { public ushort Id; public Vector2 Pos; public byte Owner; public bool Oil, Fire; public float Age; public const float FireRadius = 2.3f, FireLife = 5, FireGap = 2.4f; public const float OilRadius = 5.6f, OilLife = 25, OilSlip = 1.7f; public readonly float Size => Oil ? OilRadius : Fire ? FireRadius : Radius; public readonly float Lasts => Oil ? OilLife : Fire ? FireLife : Life; public const float Radius = 3.3f, Life = 9, Gap = 3; }
 /// <summary>Spikes across the road that burst tyres. As an item it is a short strip that costs one tyre, as the police ultimate it spans the whole road with one gap and two solid barriers beside it.</summary>
 public struct Strip
 {
@@ -51,12 +51,14 @@ public struct Car
     public float Flow;
     public float Heat; /* of the underbody while grinding, at 1 the car has to come down */ public float Grind, Bal; /* seconds on the guard rail, 0 when not on one; balance there, -1 left to 1 right */ public float Mag; /* rounds in the small front guns */
     public byte Hook; public Vector2 HookAt, HookVel; // grappling hook: 0 none, 1 flying, 2 holding on and pulling
-    public readonly float Bonus => FlowBonus + DraftBonus + GrindBonus; public readonly float FlowBonus => 0.15f * Flow; public readonly float DraftBonus => (Kind == CarKind.Race && UltT > 0 ? 0.62f : 0.21f) * Draft; public readonly float GrindBonus => Grind > 0 ? 0.42f * (1 - MathF.Exp(-Grind / 2.2f)) : 0;
+    public readonly float Bonus => FlowBonus + DraftBonus + GrindBonus; public readonly float FlowBonus => 0.15f * Flow; public readonly float DraftBonus => (Kind == CarKind.Race && UltT > 0 ? 0.62f : Kind == CarKind.Bike ? 0.38f : 0.21f) * Draft; public readonly float GrindBonus => Grind > 0 ? 0.42f * (1 - MathF.Exp(-Grind / 2.2f)) : 0;
     public bool Hop; // a small jump of its own, not the flight off a wall
     public bool Alive, Drifting, Boosting, Dry; // Dry: the nitro ran out while its key was held
     public readonly Vector2 Fwd => new(MathF.Cos(Yaw), MathF.Sin(Yaw));
     /// <summary>The armoured car's ultimate: nothing bursts its tyres.</summary>
     public readonly bool ToughTyres => Kind == 2 && UltT > 0;
+    /// <summary>The motorcycle's ultimate: it burns nitro for free and leaves the road on fire.</summary>
+    public readonly bool Blazing => Kind == CarKind.Bike && UltT > 0;
     /// <summary>The muscle car's ultimate: the body rides high on springs, clear over everybody else.</summary>
     public readonly bool High => Kind == 3 && UltT > 0;
     /// <summary>How far the springs are out, 0 to about 1, with a comic wobble.</summary>
@@ -171,15 +173,15 @@ public static class Drive
         c.Spin = MathF.Max(0, c.Spin - dt); c.Blades = MathF.Max(0, c.Blades - dt); c.Boost = MathF.Max(0, c.Boost - dt);
         bool spin = c.Spin > 0;
         var kind = CarKind.All[c.Kind]; if (!frozen && c.UltT <= 0) c.Ult = MathF.Min(1, c.Ult + dt / kind.ChargeTime); c.UltT = MathF.Max(0, c.UltT - dt); c.Slip = MathF.Max(0, c.Slip - dt);
-        if ((pressed & Btn.Ult) != 0 && c.Ult >= 1 && !spin) { c.Ult = 0; c.UltT = kind.UltTime; o |= Out.Ult; if (c.Kind == CarKind.Agent) { c.Hook = 1; c.HookAt = c.Pos + c.Fwd * 2.6f; c.HookVel = c.Fwd * HookSpeed + c.Vel; } if (c.Kind == 2) { c.Flat = 0; c.Fix = 0; c.Boost = MathF.Max(c.Boost, 1.3f); c.Vel += c.Fwd * 7; } } // the armoured car mends its tyres and charges
-        if (ice != null && c.Metal <= 0 && c.Air < 0.5f) foreach (var q in ice) if (q.Owner != id && Vector2.DistanceSquared(q.Pos, c.Pos) < q.Size * q.Size)
+        if ((pressed & Btn.Ult) != 0 && c.Ult >= 1 && !spin) { c.Ult = 0; c.UltT = kind.UltTime; o |= Out.Ult; if (c.Kind == CarKind.Agent) { c.Hook = 1; c.HookAt = c.Pos + c.Fwd * 2.6f; c.HookVel = c.Fwd * HookSpeed + c.Vel; } if (c.Kind == 2) { c.Flat = 0; c.Fix = 0; c.Boost = MathF.Max(c.Boost, 1.3f); c.Vel += c.Fwd * 7; } if (c.Kind == CarKind.Bike) c.Vel += c.Fwd * 5; } // the armoured car mends its tyres and charges
+        if (ice != null && c.Metal <= 0 && c.Air < 0.5f) foreach (var q in ice) if (!q.Fire && q.Owner != id && Vector2.DistanceSquared(q.Pos, c.Pos) < q.Size * q.Size)
         {   // oil throws the nose round and takes the grip for a good while
             if (q.Oil && c.Slip < 0.5f) { c.YawRate += (c.Steer == 0 ? ((int)q.Id & 1) * 2 - 1 : MathF.Sign(c.Steer)) * 3.4f; c.Boost = 0; c.Flow = 0; } c.Slip = MathF.Max(c.Slip, q.Oil ? Ice.OilSlip : 0.45f);
         }
         bool slip = c.Slip > 0 && !spin;
         // Burst tyres: less speed and grip, and the car pulls towards the flat side until they are mended.
         if (c.Flat == 0) c.Fix = 0; else { c.Fix = MathF.Max(0, c.Fix - 0.25f * dt); if ((pressed & Btn.Fix) != 0 && (c.Fix += c.Kind == CarKind.Race ? 1 : FixPress) >= 1) { c.Fix = 0; c.Flat &= (byte)(c.Flat - 1); o |= Out.Fixed; } }
-        int flats = BitOperations.PopCount(c.Flat), pull = BitOperations.PopCount((uint)(c.Flat & 10)) - BitOperations.PopCount((uint)(c.Flat & 5));
+        int flats = BitOperations.PopCount(c.Flat), pull = BitOperations.PopCount((uint)(c.Flat & 10)) - BitOperations.PopCount((uint)(c.Flat & 5)); if (c.Kind == CarKind.Bike) pull = 0; // its two wheels run in one line
         c.Metal = MathF.Max(0, c.Metal - dt); if (c.Roll > 0 && (c.Roll -= dt) <= 0) { c.Roll = 0; Give(ref c); if (c.RollItem == Item.Metal) o |= Out.Metal; }
 
         float want = Math.Clamp(i.Steer / 127f, -1, 1), rate = MathF.Abs(want) < MathF.Abs(c.Steer) || want * c.Steer < 0 ? 11.5f : (i.B & Btn.Drift) != 0 ? 3.8f : 7.2f; // a slide builds up gently
@@ -190,15 +192,15 @@ public static class Drive
 
         // Once empty, nitro waits for a proper refill (or a new press). Otherwise a slide would feed it drop by drop and it would stutter on and off.
         if ((i.B & Btn.Nitro) == 0 || c.Nitro >= 0.8f) c.Dry = false;
-        bool nitro = (i.B & Btn.Nitro) != 0 && c.Nitro > 0 && !c.Dry && !spin, blood = !nitro && Burns(c, i.B) && !frozen;
+        bool fire = c.Blazing && !spin, nitro = fire || (i.B & Btn.Nitro) != 0 && c.Nitro > 0 && !c.Dry && !spin, blood = !nitro && Burns(c, i.B) && !frozen;
         if (blood) { nitro = true; if (c.Metal <= 0 && c.Safe <= 0) c.Hp = MathF.Max(MinBurn, c.Hp - 15f * dt); } // the muscle car keeps going on an empty bottle, but it eats itself up
-        else if (nitro && (c.Nitro = MathF.Max(0, c.Nitro - dt)) <= 0) c.Dry = true;
+        else if (!fire && nitro && (c.Nitro = MathF.Max(0, c.Nitro - dt)) <= 0) c.Dry = true;
         c.Boosting = (nitro || c.Boost > 0) && !spin;
         bool push = c.Boosting && !nitro, slide = (i.B & Btn.Drift) != 0 && f > 13 && !spin; // boost pads: softer than nitro
         float top = nitro && !spin ? BoostSpeed : push ? 69f : TopSpeed; top *= (1 - 0.08f * flats) * (c.Metal > 0 ? 1.14f : kind.Speed) * (1 + c.Bonus - (nitro ? 0.5f * c.DraftBonus : 0)); // nitro and slipstream add up, but not fully
         if (c.Boosting) thr = 1; else if (slide && thr > 0) thr *= 0.55f; if (slip && thr < 0) thr *= 0.3f; // ice never slows a car down, it only takes the grip (and most of the brakes)
         if (c.Grind <= 0) c.Heat = MathF.Max(0, c.Heat - dt / 3.5f); if (f > top && thr >= 0) { float ease = thr <= 0 || flats > 0 ? 1.3f : 0.5f - 0.28f * MathF.Min(1, c.Flow); if (slide || c.Heat is > 0.1f and < 0.9f) ease = MathF.Min(ease, 0.5f); f += (top - f) * ease * dt; } // on the gas, speed won by any boost runs out slowly; lifting or braking sheds it
-        else if (thr > 0) f += (f < 0 ? 45f : (push ? 58f : c.Boosting ? 62f : 33f * (c.Grind > 0 ? 3 : 1) * kind.Accel * (1 + (c.Kind == CarKind.Race && c.UltT > 0 ? 4f : 1.6f) * c.Draft)) * (1 - f * f / (top * top))) * thr * dt;
+        else if (thr > 0) f += (f < 0 ? 45f : (push ? 58f : c.Boosting ? 62f : 33f * (c.Grind > 0 ? 3 : 1) * kind.Accel * (1 + (c.Kind == CarKind.Race && c.UltT > 0 ? 4f : c.Kind == CarKind.Bike ? 2.9f : 1.6f) * c.Draft)) * (1 - f * f / (top * top))) * thr * dt;
         else if (thr < 0) f = f > 0.5f ? f + 44f * thr * dt : MathF.Max(-14f, f + 18f * thr * dt);
         if (thr == 0) f *= MathF.Exp(-(spin ? 1.3f : 0.45f) * dt);
 
@@ -306,7 +308,7 @@ public sealed class Racer
     public CInput In; public Brain? Brain; public bool Bot => Brain != null;
     public float CrashCd; public int Ping, Wrecks, LastHitBy = -1, Place, FinishPlace, LapsDone;
     public byte Kind; public readonly byte[] TyreHits = new byte[4];
-    public readonly List<Vector2> Wake = new(); /* where it has just driven, newest last */ public int HookOn = -1;
+    public readonly List<Vector2> Wake = new(); /* where it has just driven, newest last */ public int HookOn = -1; public float Burn, BurnNext; public int BurnBy = -1; // on fire for this much longer, next damage in, who lit it
     public float LastHitAge, Respawn, Progress, LastAlong, FinishTime;
     public Brain? Auto; // drives the car after the finish line
 }
@@ -434,7 +436,7 @@ public sealed class World
                 else { p.FinishPlace = ++finished; p.FinishTime = RaceTime; if (!p.Bot) p.Auto = new Brain(Rng); Emit(Ev.Finish, p.S.Pos, p.Id, p.FinishPlace); }
             }
         }
-        Bump(); StepDraft(dt);
+        Bump(); StepDraft(dt); StepFire(dt);
         for (int k = Ices.Count - 1; k >= 0; k--) { var q = Ices[k]; q.Age += dt; if (q.Age > q.Lasts) Ices.RemoveAt(k); else Ices[k] = q; }
         for (int k = Domes.Count - 1; k >= 0; k--) { var d = Domes[k]; d.Age += dt; bool on = Racers[d.Owner] is { S.Alive: true }; if (on) d.Pos = Racers[d.Owner]!.S.Pos; Domes[k] = d; if (d.Age > Dome.Life || d.Hp <= 0 || !on) { Domes.RemoveAt(k); Emit(Ev.Pop, d.Pos); } }
         StepStrips(dt);
@@ -468,7 +470,25 @@ public sealed class World
                     best = MathF.Max(best, (ult ? MathF.Min(1, 1.6f * MathF.Sqrt(1 - d / reach)) : MathF.Sqrt(1 - d / reach)) * Math.Clamp((wide - MathF.Sqrt(off)) / 1.5f, 0, 1));
                 }
             }
-            if (p.Bot) best *= 0.25f; p.S.Draft += (best - p.S.Draft) * (1 - MathF.Exp(-(best > p.S.Draft ? ult ? 9f : 4.5f : 2.2f) * dt)); if (best == 0 && p.S.Draft < 0.005f) p.S.Draft = 0;
+            bool bike = p.S.Kind == CarKind.Bike; if (bike) { best *= 0.55f; foreach (var o in All) if (o != p) best = MathF.Max(best, Brush(p.S, o.S)); } // behind a car it gets the same pull as everybody, close beside one far more
+            if (p.Bot) best *= 0.25f; p.S.Draft += (best - p.S.Draft) * (1 - MathF.Exp(-(best > p.S.Draft ? ult || bike ? 9f : 4.5f : bike ? 1.1f : 2.2f) * dt)); if (best == 0 && p.S.Draft < 0.005f) p.S.Draft = 0;
+        }
+    }
+    /// <summary>How close the motorcycle passes: 1 right beside another car, 0 from a lane away. Both have to go the same way.</summary>
+    public static float Brush(in Car me, in Car o)
+    {
+        if (!me.Alive || !o.Alive || me.Air > 1 || o.Vel.Length() < 10 || me.Vel.Length() < 16 || Vector2.Dot(me.Vel, o.Vel) < 0.7f * me.Vel.Length() * o.Vel.Length()) return 0;
+        var d = me.Pos - o.Pos; var f = o.Fwd; float along = MathF.Abs(Vector2.Dot(d, f)), side = MathF.Abs(d.X * f.Y - d.Y * f.X); return side < 1.2f ? 0 : Math.Clamp((6.2f - side) / 2.4f, 0, 1) * Math.Clamp((8 - along) / 3, 0, 1);
+    }
+    public const float BurnTime = 1.2f, BurnEvery = 0.25f, BurnDamage = 4;
+    /// <summary>Whoever drives into the fire trail burns as long as it touches the flames and a moment longer.</summary>
+    void StepFire(float dt)
+    {
+        foreach (var p in All)
+        {
+            if (!p.S.Alive || p.S.Safe > 0 || p.S.Metal > 0) { p.Burn = 0; continue; }
+            if (p.S.Air < 0.5f && !Domes.Any(d => d.Owner == p.Id)) foreach (var q in Ices) if (q.Fire && q.Owner != p.Id && Vector2.DistanceSquared(q.Pos, p.S.Pos) < (q.Size + 0.9f) * (q.Size + 0.9f)) { if (p.Burn <= 0) p.BurnNext = 0; p.Burn = BurnTime; p.BurnBy = q.Owner; break; }
+            if (p.Burn <= 0) continue; p.Burn -= dt; if ((p.BurnNext -= dt) > 0) continue; p.BurnNext = BurnEvery; Damage(p, p.BurnBy, BurnDamage);
         }
     }
     /// <summary>The agent's hook: flies straight ahead, grabs the first car or wall and lets go shortly before the car gets there.</summary>
@@ -519,6 +539,7 @@ public sealed class World
     }
     void Burst(Racer p, int w, int by)
     {
+        if (p.S.Kind == CarKind.Bike) w &= 2; // only one tyre at each end
         if ((p.S.Flat >> w & 1) != 0 || p.S.ToughTyres || p.S.Metal > 0 || p.S.Safe > 0 || Phase == Phase.Countdown) return; p.S.Flat |= (byte)(1 << w); p.S.YawRate += (w % 2 == 0 ? -1 : 1) * 0.9f; if (by != p.Id) { p.LastHitBy = by; p.LastHitAge = 0; } Emit(Ev.Flat, Car.Wheel(p.S.Pos, p.S.Yaw, w), p.Id, w);
     }
     /// <summary>Does a shot strike one of the armour plates? They cover the front with the bonnet, the doors and the front wheels. The rear is always open.</summary>
@@ -540,6 +561,7 @@ public sealed class World
         switch (p.S.Kind)
         {
             case 0: var at = p.S.Pos - p.S.Fwd * 2.2f; if (!Ices.Any(q => !q.Oil && q.Owner == p.Id && q.Age < 0.5f && Vector2.Distance(q.Pos, at) < Ice.Gap)) { if (Ices.Count >= 320) Ices.RemoveAt(0); Ices.Add(new Ice { Id = ++iceId, Pos = at, Owner = (byte)p.Id }); } break;
+            case CarKind.Bike: var hot = p.S.Pos - p.S.Fwd * 2.4f; if (p.S.Air < 0.5f && !Ices.Any(q => q.Fire && q.Owner == p.Id && q.Age < 0.5f && Vector2.Distance(q.Pos, hot) < Ice.FireGap)) { if (Ices.Count >= 320) Ices.RemoveAt(0); Ices.Add(new Ice { Id = ++iceId, Pos = hot, Owner = (byte)p.Id, Fire = true }); } break;
         }
     }
     /// <summary>Distance at which a shot meets a bubble, 0 from inside, or a huge number when it misses.</summary>
@@ -686,11 +708,12 @@ public sealed class World
             }
             Slash(a, b, i * Max + j); Slash(b, a, j * Max + i);
             // Each car is two circles, front and back.
+            float wide = 2.1f - (a.S.Kind == CarKind.Bike ? 0.5f : 0) - (b.S.Kind == CarKind.Bike ? 0.5f : 0); // a motorcycle fits through narrower gaps
             for (int u = -1; u <= 1; u += 2) for (int v = -1; v <= 1; v += 2)
             {
                 var d = b.S.Pos + b.S.Fwd * v * 1.1f - a.S.Pos - a.S.Fwd * u * 1.1f; float l = d.Length();
-                if (l >= 2.1f || l < 0.001f) continue;
-                var n = d / l; float push = (2.1f - l) * 0.5f;
+                if (l >= wide || l < 0.001f) continue;
+                var n = d / l; float push = (wide - l) * 0.5f;
                 bool ma = a.S.Metal > 0, mb = b.S.Metal > 0; if (ma != mb)
                 {   // Solid metal: it drives on as if nothing was there and the other car is thrown out of the way.
                     var (x, y, w) = ma ? (a, b, n) : (b, a, -n); y.S.Pos += w * push * 2; float into = Vector2.Dot(x.S.Vel - y.S.Vel, w); if (into <= 0 || y.S.Safe > 0) continue; y.S.Vel += w * into * 1.1f;

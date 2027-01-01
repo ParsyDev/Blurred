@@ -31,7 +31,8 @@ public sealed unsafe partial class Render
     /// <summary>Springs under each body: how far it has sunk, rolled and pitched, each with its speed.</summary>
     struct Spring { public float H, Vh, R, Vr, P, Vp, Was, Acc; public bool Air; }
     readonly Spring[] springs = new Spring[World.Max]; readonly bool[] wasBoost = new bool[World.Max]; readonly float[] boostAge = Enumerable.Repeat(9f, World.Max).ToArray();
-    readonly List<(Vector3 p, Vector3 side, Vector2 at)>[] wakes = Enumerable.Range(0, World.Max).Select(_ => new List<(Vector3, Vector3, Vector2)>()).ToArray(); public float FuelAge = 9, FuelAmount;
+    readonly List<(Vector3 p, Vector3 side, Vector2 at, float m)>[] wakes = Enumerable.Range(0, World.Max).Select(_ => new List<(Vector3, Vector3, Vector2, float)>()).ToArray(); // m: metres driven up to here, so the pattern stays where it is on the road
+    readonly float[] airShow = new float[World.Max], airFrom = new float[World.Max], airOff = new float[World.Max], lean = new float[World.Max], alight = new float[World.Max]; int airPick = -1; float airWide = 1.15f; public float FuelAge = 9, FuelAmount;
     static readonly Color Wind = new(214, 224, 236, 255); // moving air: pale, never as bright as nitro
     static readonly Color Hot = new(255, 170, 60, 255), Blue = new(70, 160, 255, 255);
     public static Color DriftColor(float c) => Ui.Mix(new(255, 205, 120, 255), new(70, 175, 255, 255), Math.Clamp(c / 1.1f, 0, 1));
@@ -294,6 +295,8 @@ public sealed unsafe partial class Render
     static Vector3 At(Vector2 p, float y = 0) => new(p.X, y, p.Y);
     /// <summary>A point above the road or ground at this place.</summary>
     /// <summary>The same for something on or around a car, also while it flies.</summary>
+    /// <summary>A point on a vehicle in its own measures. On the motorcycle it leans into the curve along with everything else.</summary>
+    Vector3 Spot(CarView c, int i, float x, float y, float z) { if (c.S.Kind == CarKind.Bike) (y, z) = (y * MathF.Cos(lean[i]) - z * MathF.Sin(lean[i]), z * MathF.Cos(lean[i]) + y * MathF.Sin(lean[i])); var f = new Vector2(MathF.Cos(c.Yaw), MathF.Sin(c.Yaw)); return On(c, c.Pos + f * x + new Vector2(-f.Y, f.X) * z, y); }
     Vector3 On(CarView c, Vector2 p, float y = 0) { if (Showroom || c.S.Air <= 0) return On(p, y); var s = c.Seat(); return s.Pos + s.Dir(p - c.Pos) + s.Up * y; }
     Vector3 On(Vector2 p, float y = 0) { if (Showroom) return new(p.X, y, p.Y); var s = Track.Fold(p); return s.Pos + s.Up * y; }
     /// <summary>A direction on the map as a real one at this place, up the wall if there is one.</summary>
@@ -392,13 +395,13 @@ public sealed unsafe partial class Render
         FuelAge += dt; foreach (var t in trails.Values) t.Fed = false;
         for (int i = 0; i < World.Max; i++)
         {
-            var c = v.Cars[i]; if (!c.On || !c.S.Alive) { wasDrift[i] = wasBoost[i] = false; springs[i] = default; wakes[i].Clear(); for (int k = 0; k < 3; k++) mount[i, k] = 0; continue; }
+            var c = v.Cars[i]; if (!c.On || !c.S.Alive) { wasDrift[i] = wasBoost[i] = false; springs[i] = default; if (airShow[i] < 0.01f) wakes[i].Clear(); /* a wrecked car's slipstream fades, it does not vanish */ for (int k = 0; k < 3; k++) mount[i, k] = 0; continue; }
             ref var s = ref c.S; var f = new Vector2(MathF.Cos(c.Yaw), MathF.Sin(c.Yaw)); var r = new Vector2(-f.Y, f.X);
             wheel[i] += Vector2.Dot(s.Vel, f) / 0.42f * dt * v.Speed; mount[i, 0] = s.Ammo > 0 ? mount[i, 0] + dt : 0; mount[i, 1] = s.Mines > 0 ? mount[i, 1] + dt : 0; mount[i, 2] = s.Rockets > 0 ? mount[i, 2] + dt : 0;
             bool slide = s.Air <= 0 && s.Drifting && MathF.Abs(Vector2.Dot(s.Vel, r)) > 2.5f || s.Air <= 0 && s.Spin > 0;
             for (int k = 0; k < 2; k++)
             {
-                var w = On(c, c.Pos - f * 1.5f + r * (k * 2 - 1) * 0.95f, 0.04f);
+                var w = On(c, c.Pos - f * 1.5f + r * (k * 2 - 1) * (s.Kind == CarKind.Bike ? 0.05f : 0.95f), 0.04f);
                 if (slide && wasDrift[i] && Vector3.Distance(w, lastWheel[i, k]) is > 0.05f and < 4) { var q = Way(c.Pos, r) * 0.2f; var l = lastWheel[i, k]; skids[skidAt++ % skids.Length] = (l - q, l + q, w + q, w - q, time); }
                 lastWheel[i, k] = w; if (slide && puffs.Count < 400 && rng.NextSingle() < dt * 30) { float l = 0.6f + 0.5f * rng.NextSingle(); puffs.Add(new Puff { P = w + new Vector3(0, 0.25f, 0) + Rnd() * 0.15f, V = Way(c.Pos, s.Vel * 0.30f) + Rnd() * 0.8f, Life = l, Max = l, Size = 1.5f + rng.NextSingle() * 0.7f, Dark = -0.15f, Thin = 0.62f, Sink = 0.7f, Seed = rng.Next(200) }); } // tyre smoke
                 if (s.Drifting && slide)
@@ -406,16 +409,16 @@ public sealed unsafe partial class Render
                     var dc = DriftColor(s.Charge); float rate = s.Charge > 0.45f ? 130 : 45; for (float q = rate * dt; rng.NextSingle() < q; q--)
                         Sparks(w + new Vector3(0, 0.15f, 0), 1, 3.5f, s.Charge > 0.45f ? 0.34f : 0.2f, 0.32f, dc, 16, Way(c.Pos, -f * 5 + r * (k * 2 - 1) * 3 + s.Vel * 0.55f) + new Vector3(0, 2.5f, 0), 0.05f);
                 }
-                if (s.Boosting || s.Vel.Length() > 50 || s.Draft > 0.3f) { var cn = CarModel.Forms[s.Kind].Corner; Feed(i * 2 + k, On(c, c.Pos + f * cn.X + r * (k * 2 - 1) * cn.Z, cn.Y + s.Lift * Rise), Wind, 0.020f, 0.085f); } // fine threads of air that tear off at the rear corners
+                if (s.Boosting || s.Vel.Length() > 50 || s.Draft > 0.3f) { var cn = CarModel.Forms[s.Kind].Corner; Feed(i * 2 + k, Spot(c, i, cn.X, cn.Y + s.Lift * Rise, (k * 2 - 1) * cn.Z), Wind, 0.020f, 0.085f); } // fine threads of air that tear off at the rear corners
             }
             boostAge[i] += dt; if (s.Boosting && !wasBoost[i])
             {   // nitro lights: a flash at the pipes, a ring, and a shove for the one who sits in it
-                boostAge[i] = 0; var fm = CarModel.Forms[s.Kind]; var hue = Burning(s) ? Hot : Blue; foreach (int k in new[] { -1, 1 }) { var at = On(c, c.Pos + f * (fm.PipeX - 0.3f) + r * k * fm.PipeZ, fm.PipeY + 0.1f); Sparks(at, 1, 0, 1.5f, 0.12f, hue, 0, Way(c.Pos, s.Vel)); Sparks(at, 12, 4, 0.24f, 0.32f, hue, 3, Way(c.Pos, s.Vel * 0.55f - f * 9), 0.06f); }
+                boostAge[i] = 0; var fm = CarModel.Forms[s.Kind]; var hue = Burning(s) ? Hot : Blue; foreach (int k in new[] { -1, 1 }) { var at = Spot(c, i, fm.PipeX - 0.3f, fm.PipeY + 0.1f, k * fm.PipeZ); Sparks(at, 1, 0, 1.5f, 0.12f, hue, 0, Way(c.Pos, s.Vel)); Sparks(at, 12, 4, 0.24f, 0.32f, hue, 3, Way(c.Pos, s.Vel * 0.55f - f * 9), 0.06f); }
                 rings.Add(new Ring { P = On(c, c.Pos + f * (fm.PipeX - 0.6f), 0.15f), Max = 0.28f, Size = 4.2f, C = hue }); if (i == v.Me) { kick = 9; shake = MathF.Max(shake, 0.30f); }
             }
             wasBoost[i] = s.Boosting; Ride(ref springs[i], s, v.Speed * dt);
             {   // where it has driven: the slipstream lies there
-                var w = wakes[i]; if (w.Count > 0 && Vector2.DistanceSquared(w[^1].at, c.Pos) > 500) w.Clear(); if (w.Count == 0 || Vector2.DistanceSquared(w[^1].at, c.Pos) > 2.2f) { var sf = Track.Fold(c.Pos); w.Add((sf.Pos + sf.Up * 0.07f, sf.Dir(r), c.Pos)); if (w.Count > World.DraftReachUlt / 1.5f) w.RemoveAt(0); }
+                var w = wakes[i]; if (w.Count > 0 && Vector2.DistanceSquared(w[^1].at, c.Pos) > 500) w.Clear(); if (w.Count == 0 || Vector2.DistanceSquared(w[^1].at, c.Pos) > 2.2f) { var sf = Track.Fold(c.Pos); w.Add((sf.Pos + sf.Up * 0.07f, sf.Dir(r), c.Pos, w.Count == 0 ? 0 : w[^1].m + Vector2.Distance(w[^1].at, c.Pos))); if (w.Count > World.DraftReachUlt / 1.5f) w.RemoveAt(0); }
             }
             if (s.Heat > 0.55f && rng.NextSingle() < dt * 40) Sparks(On(c, c.Pos + f * (rng.NextSingle() * 2.4f - 1.4f), 0.3f), 1, 1.2f, 0.30f, 0.5f, Ui.Mix(new(255, 130, 50, 255), new(255, 60, 40, 255), (s.Heat - 0.55f) / 0.45f), -2, Way(c.Pos, s.Vel * 0.8f)); // glowing underneath
             if (s.Grind > 0) for (float q = (70 + 130 * s.Heat) * dt; rng.NextSingle() < q; q--) Sparks(On(c, c.Pos + f * (rng.NextSingle() * 2.6f - 1.5f), 0.14f), 1, 3.2f, 0.17f + 0.05f * MathF.Min(1, s.Grind / 3), 0.42f, rng.NextSingle() < 0.3f ? new(255, 244, 220, 255) : new(255, 190, 96, 255), 15, Way(c.Pos, s.Vel * 0.5f) + new Vector3(0, 1.4f, 0), 0.06f);
@@ -423,12 +426,17 @@ public sealed unsafe partial class Render
             for (int k = 0; k < 4; k++) if ((s.Flat >> k & 1) != 0 && s.Vel.Length() > 8 && rng.NextSingle() < dt * 26) Sparks(On(Car.Wheel(c.Pos, c.Yaw, k), 0.12f), 1, 2.5f, 0.16f, 0.3f, new(255, 200, 110, 255), 12, Way(c.Pos, s.Vel * 0.6f) + new Vector3(0, 1.5f, 0), 0.05f);
             if (s.Slip > 0 && rng.NextSingle() < dt * 40) Sparks(On(c, c.Pos - f * 1.4f, 0.15f), 1, 3, 0.25f, 0.4f, new(200, 240, 255, 255), 6, At(s.Vel * 0.5f));
             wasDrift[i] = slide;
+            lean[i] += (Math.Clamp(s.Steer * MathF.Min(1, s.Vel.Length() / 26) * (s.Drifting ? 0.95f : 0.72f) + s.YawRate * 0.06f, -0.95f, 0.95f) * (s.Air > 0 ? 0.3f : 1) - lean[i]) * (1 - MathF.Exp(-9 * dt));
+            if (s.Kind == CarKind.Bike) { var it = s; it.Pos = c.Pos; it.Yaw = c.Yaw; foreach (var o in v.Cars) if (o != c && o.On && o.S.Alive) { var ot = o.S; ot.Pos = o.Pos; ot.Yaw = o.Yaw; float near = World.Brush(it, ot); if (near > 0.1f) for (float q = near * 70 * dt; rng.NextSingle() < q; q--) Sparks(On(c, Vector2.Lerp(c.Pos, o.Pos, 0.15f + 0.5f * rng.NextSingle()) + f * (rng.NextSingle() * 3 - 0.5f), 0.3f + rng.NextSingle() * 1.1f), 1, 0.4f, 0.11f, 0.22f, Ui.Mix(Wind, Ui.Accent, near * 0.7f), 0, Way(c.Pos, s.Vel * 0.45f), 0.06f); } } // the air squeezed between the two
+            alight[i] = MathF.Max(0, alight[i] - dt); if (s.Safe <= 0 && s.Metal <= 0 && s.Air < 0.5f) foreach (var q in v.Ices) if (q.Fire && q.Owner != i && Vector2.DistanceSquared(q.Pos, c.Pos) < 10) { alight[i] = World.BurnTime; break; }
+            if (alight[i] > 0) { for (float q = 60 * dt; rng.NextSingle() < q; q--) Sparks(On(c, c.Pos + f * (rng.NextSingle() * 3.4f - 1.7f) + r * (rng.NextSingle() * 1.6f - 0.8f), 0.3f + rng.NextSingle() * 0.8f), 1, 1.5f, 0.24f, 0.35f, Hot, -4, Way(c.Pos, s.Vel * 0.8f)); if (puffs.Count < 420 && rng.NextSingle() < dt * 26) { float l = 0.4f + 0.3f * rng.NextSingle(); puffs.Add(new Puff { P = On(c, c.Pos + f * (rng.NextSingle() * 3 - 1.5f), 0.8f), V = Way(c.Pos, s.Vel * 0.8f) + new Vector3(0, 2.2f, 0), Life = l, Max = l, Size = 1.1f, Dark = 0.6f, Heat = 0.8f, Seed = rng.Next(200) }); } }
             squat[i] += ((s.Boosting ? 1 : 0) - squat[i]) * (1 - MathF.Exp(-9 * dt));
             if (s.Hp < 40 && puffs.Count < 320 && rng.NextSingle() < dt * (s.Hp < 20 ? 42 : 26))
             {   // a damaged engine smokes out of the gap behind the bonnet
                 float l = 0.75f + rng.NextSingle() * 0.5f, x = 1.35f; puffs.Add(new Puff { P = On(c, c.Pos + f * x + r * (rng.NextSingle() - 0.5f) * 0.9f, CarModel.Forms[s.Kind].Top(x) + 0.12f), V = Way(c.Pos, s.Vel * 0.86f) + new Vector3(0, 1.9f, 0) + Rnd() * 0.5f, Life = l, Max = l, Size = 0.9f + rng.NextSingle() * 0.5f, Dark = s.Hp < 20 ? 1 : 0.35f, Seed = rng.Next(200) });
             }
         }
+        Draughts(v, dt); foreach (var q in v.Ices) if (q.Fire && rng.NextSingle() < dt * 2.5f && Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) < 90) Sparks(On(q.Pos + new Vector2(rng.NextSingle() - 0.5f, rng.NextSingle() - 0.5f) * 3, 0.4f), 1, 1.2f, 0.10f, 0.7f, Hot, -3, new Vector3(0, 2, 0), 0.05f); // embers
         foreach (var k in v.Rockets) { var p = On(k.Pos + k.Dir * World.RocketSpeed * v.RocketLead, 1); var kd = Way(k.Pos, k.Dir); Feed(1000 + k.Id, p - kd, Hot, 0.45f, 0.5f); if (rng.NextSingle() < dt * 90) Sparks(p - kd, 1, 2, 0.5f, 0.35f, Hot, 0); for (float q = dt * 75; puffs.Count < 480 && rng.NextSingle() < q; q--) puffs.Add(new Puff { P = p - kd * (1 + rng.NextSingle() * 2), V = Rnd() * 0.5f, Life = 0.95f, Max = 0.95f, Size = 1.1f, Dark = 0.25f, Thin = 0.35f, Heat = 0.3f, Sink = 0.9f, Seed = rng.Next(200) }); }
         foreach (var (id, t) in trails.ToArray()) { t.Pts.RemoveAll(q => time - q.t > t.Life); if (t.Pts.Count == 0 && !t.Fed) trails.Remove(id); }
         for (int i = puffs.Count - 1; i >= 0; i--)
@@ -451,6 +459,21 @@ public sealed unsafe partial class Render
     }
 
     /// <summary>The body sits on springs: it squats, dives, leans out of bends and dips after a landing, and swings back.</summary>
+    /// <summary>Which slipstream is shown on the road. It stays with one car until another is clearly better, and then one fades out while the other fades in.</summary>
+    void Draughts(View v, float dt)
+    {
+        var me = v.Mine is { S.Alive: true } m0 ? m0 : null; float reach = me == null ? 0 : World.Reach(me.S), lead = 1e9f, hold = 1e9f; int pick = -1;
+        for (int i = 0; i < World.Max; i++)
+        {
+            var w = wakes[i]; var o = v.Cars[i]; if (w.Count < 6) { airShow[i] = 0; continue; } if (me == null || o == me || !o.On || !o.S.Alive || o.S.Vel.Length() < 16) continue;
+            float best = 144, from = -1; for (int q = 0; q < w.Count - 1; q++) { var a = w[q]; var d = w[q + 1].at - a.at; float l2 = d.LengthSquared(); if (l2 > 60 || Vector2.Dot(d, me.S.Vel) <= 0) continue; float t = Math.Clamp(Vector2.Dot(me.Pos - a.at, d) / l2, 0, 1), d2 = Vector2.DistanceSquared(a.at + d * t, me.Pos); if (d2 < best) { best = d2; from = a.m + t * (w[q + 1].m - a.m); } }
+            float off = MathF.Sqrt(best), far = w[^1].m + Vector2.Distance(w[^1].at, o.Pos) - from; if (from < 0 || far > reach || far < 6) continue;
+            if (airShow[i] > 0.01f && MathF.Abs(from - airFrom[i]) > 15) continue; // the nearest spot is suddenly somewhere else: let the old one fade first
+            airFrom[i] = from; airOff[i] = off; float score = off + far * 0.03f; if (i == airPick) hold = score; if (score < lead) { lead = score; pick = i; }
+        }
+        if (hold > 1e8f || lead < hold - 2.5f) airPick = pick; for (int i = 0; i < World.Max; i++) airShow[i] = Math.Clamp(airShow[i] + (i == airPick ? dt / 0.25f : -dt / 0.35f), 0, 1);
+        airWide += ((me != null && me.S.Kind == CarKind.Race && me.S.UltT > 0 ? 1.9f : 1.15f) - airWide) * (1 - MathF.Exp(-8 * dt));
+    }
     static void Ride(ref Spring q, in Car s, float dt)
     {
         if (dt <= 0) return; float sp = s.Vel.Length(), fv = Vector2.Dot(s.Vel, s.Fwd), acc = Math.Clamp((fv - q.Was) / dt, -70, 70); q.Was = fv; q.Acc += (acc - q.Acc) * (1 - MathF.Exp(-10 * dt)); bool air = s.Air > 0; if (q.Air && !air) { q.Vh -= 1.9f; q.Vp += 0.25f; } q.Air = air;
@@ -488,7 +511,7 @@ public sealed unsafe partial class Render
         // On a wall the view leans along with the car, but only part of the way, so the horizon still helps.
         camUp = Vector3.Normalize(Vector3.Lerp(camUp, sf.Up with { X = flat > 0.99f ? 0 : sf.Up.X, Z = flat > 0.99f ? 0 : sf.Up.Z }, 1 - MathF.Exp(-7 * dt))); var high = LeanTo(camUp, 0.62f); Cam.Up = LeanTo(camUp, 0.36f);
         Cam.FovY += (60 + sp * 0.24f + boostAmt * 12 + m.S.Draft * 7 - Cam.FovY) * (1 - MathF.Exp(-5 * dt));
-        var j = new Vector3(MathF.Sin(time * 71), MathF.Sin(time * 83), MathF.Sin(time * 59)) * shake * 0.45f; float dist = 8.6f - kick * 0.12f + padPull * 3.4f; padWant += ((m.S.Boost > 0 ? 1 : m.S.Boosting ? 0.45f : m.S.Hook == 2 ? 0.8f : 0) - padWant) * (1 - MathF.Exp(-6 * dt)); padPull += (padWant - padPull) * (1 - MathF.Exp(-5 * dt));
+        var j = new Vector3(MathF.Sin(time * 71), MathF.Sin(time * 83), MathF.Sin(time * 59)) * shake * 0.45f; float small = m.S.Kind == CarKind.Bike ? 0.72f : 1, dist = 8.6f * small - kick * 0.12f + padPull * 3.4f; padWant += ((m.S.Boost > 0 ? 1 : m.S.Boosting ? 0.45f : m.S.Hook == 2 ? 0.8f : 0) - padWant) * (1 - MathF.Exp(-6 * dt)); padPull += (padWant - padPull) * (1 - MathF.Exp(-5 * dt));
         // The view has a little weight: it falls back under power, closes up under braking and looks into the bend. All slow and soft, never a jolt.
         float gas1 = Math.Clamp(springs[id].Acc * 0.030f, -1.0f, 0.75f), bend = m.S.Air > 0 || back || m.S.Spin > 0 ? 0 : Math.Clamp(m.S.YawRate * sp / 85, -1, 1); camGas += (gas1 - camGas) * (1 - MathF.Exp(-3.0f * dt)); camBend0 += (bend - camBend0) * (1 - MathF.Exp(-6 * dt)); camBend += (camBend0 - camBend) * (1 - MathF.Exp(-6 * dt)); dist += camGas; // a boost pad lets the view glide back and return just as gently
         if (First && !back)
@@ -496,7 +519,7 @@ public sealed unsafe partial class Render
             float fy = m.Yaw + Track.Wrap(camYaw - m.Yaw) * 0.35f + LookYaw; var ahead3 = sf.Dir(new(MathF.Cos(fy), MathF.Sin(fy))); var nose = sf.Dir(m.S.Fwd); firstUp = Vector3.Normalize(Vector3.Lerp(firstUp, sf.Up, 1 - MathF.Exp(-16 * dt))); float roll = Math.Clamp(m.S.YawRate * sp * 0.0012f, -0.06f, 0.06f); var form = CarModel.Forms[m.S.Kind];
             Cam.FovY += (78 + sp * 0.16f + boostAmt * 8 - Cam.FovY) * (1 - MathF.Exp(-8 * dt)); Cam.Position = sf.Pos + nose * form.EyeX + sf.Up * ((form.EyeY > 0 ? form.EyeY : form.Top(form.EyeX) + 0.20f) + m.S.Lift * Rise) + j * 0.25f; Cam.Target = Cam.Position + ahead3 * 10 + firstUp * (-0.35f - LookPitch * 8); Cam.Up = Vector3.Normalize(firstUp + Vector3.Cross(firstUp, ahead3) * roll); return;
         }
-        Cam.Position = p - d * dist + high * (4.3f + padPull * 0.9f + LookPitch * 7 + m.S.Lift * 1.1f) + j; if (flat > 0 && m.S.Air <= 0) Inside(m.Pos, flat); Cam.Position.Y = MathF.Max(Cam.Position.Y, Track.Height(new(Cam.Position.X, Cam.Position.Z)) + 1.6f); Cam.Target = p + d * 7 + high * (0.9f + ahead - LookPitch * 4) + j * 0.5f; if (!back) { var side = Vector3.Normalize(Vector3.Cross(d, high)); Cam.Target += side * (camBend * 1.5f); Cam.Up = Vector3.Normalize(Cam.Up + side * (camBend * 0.042f)); }
+        Cam.Position = p - d * dist + high * (4.3f * (small < 1 ? 0.80f : 1) + padPull * 0.9f + LookPitch * 7 + m.S.Lift * 1.1f) + j; if (flat > 0 && m.S.Air <= 0) Inside(m.Pos, flat); Cam.Position.Y = MathF.Max(Cam.Position.Y, Track.Height(new(Cam.Position.X, Cam.Position.Z)) + 1.6f); Cam.Target = p + d * 7 + high * (0.9f + ahead - LookPitch * 4) + j * 0.5f; if (!back) { var side = Vector3.Normalize(Vector3.Cross(d, high)); Cam.Target += side * (camBend * 1.5f); Cam.Up = Vector3.Normalize(Cam.Up + side * (camBend * 0.042f)); }
     }
     /// <summary>Keeps the view on the road side of the crash barrier, however far the car swings round.</summary>
     void Inside(Vector2 car, float part)
@@ -556,11 +579,11 @@ public sealed unsafe partial class Render
         (float z, int a)[] s = [(14, 212), (1, 212), (-3, 200), (-9, 110), (-20, 0)]; Rlgl.Begin(DrawMode.Quads);
         for (int i = 0; i + 1 < s.Length; i++) { void P(float x, int k) { Rlgl.Color4ub(9, 10, 17, (byte)s[k].a); Rlgl.Vertex3f(x, 0, s[k].z); } P(-45, i); P(45, i); P(45, i + 1); P(-45, i + 1); } Rlgl.End();
     }
-    float side; // where the camera looks: straight at the car, or past it where there is text on the left
+    float near1 = 1, side; // where the camera looks: straight at the car, or past it where there is text on the left
     void ShowScene()
     {
         show.S = new Car { Alive = true, Hp = 100, Ammo = 45, Mines = 2, Rockets = 2, Kind = ShowKind, Steer = -0.7f }; show.Yaw = time * 0.22f + 0.6f; show.S.Yaw = show.Yaw; show.S.Aim = Drive.Aim(show.Yaw + MathF.Sin(time * 0.9f) * 0.8f); show.Pos = default;
-        for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; Cam.Position = new(0, 1.9f, 10.2f); side += ((Middle ? 0 : -0.95f) - side) * (glowPass ? 1 - MathF.Exp(-8 * GetFrameTime()) : 0); Cam.Target = new(side, 0.02f, 0); Cam.FovY = 31; Cam.Up = Vector3.UnitY; // the race behind the menu leans the camera
+        for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; near1 += ((ShowKind == CarKind.Bike ? 0.80f : 1) - near1) * (glowPass ? 1 - MathF.Exp(-6 * GetFrameTime()) : 0); Cam.Position = new Vector3(0, 1.9f, 10.2f) * near1; /* the motorcycle is smaller, so a step closer */ side += ((Middle ? 0 : -0.95f) - side) * (glowPass ? 1 - MathF.Exp(-8 * GetFrameTime()) : 0); Cam.Target = new(side, 0.02f, 0); Cam.FovY = 31; Cam.Up = Vector3.UnitY; // the race behind the menu leans the camera
         Common(); Set(fxBatch, "time", time); BeginMode3D(Cam);
         if (!glowPass) { mirror = Matrix4x4.CreateScale(1, -1, 1); Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); mirror = Matrix4x4.Identity; Rlgl.EnableBackfaceCulling(); Rlgl.DisableDepthTest(); Floor(); Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthTest(); }
         Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask(); BeginBlendMode(BlendMode.Additive);
@@ -580,7 +603,7 @@ public sealed unsafe partial class Render
         if (v.Ices.Count > 0)
         {
             mat.Maps[(int)MaterialMapIndex.Albedo].Color = Color.White; if (emitNow != 0) Set(solid, "emit", emitNow = 0);
-            foreach (var q in v.Ices) { float a = MathF.Min(1, q.Age * 7) * MathF.Min(1, (q.Lasts - q.Age) / 1.2f); if (a <= 0 || Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) > 190) continue; DrawMesh(q.Oil ? oil : frost, mat, Matrix4x4.Transpose(Matrix4x4.CreateScale(a, 1, a) * Track.Fold(q.Pos).Stand(q.Id * 2.4f, 0.035f + q.Id % 8 * 0.002f))); }
+            foreach (var q in v.Ices) { float a = MathF.Min(1, q.Age * 7) * MathF.Min(1, (q.Lasts - q.Age) / 1.2f); if (a <= 0 || Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) > 190) continue; if (!q.Fire) DrawMesh(q.Oil ? oil : frost, mat, Matrix4x4.Transpose(Matrix4x4.CreateScale(a, 1, a) * Track.Fold(q.Pos).Stand(q.Id * 2.4f, 0.035f + q.Id % 8 * 0.002f))); }
         }
         foreach (var q in v.Strips) StripBody(q);
         foreach (var k in v.Rockets) RocketBody(Track.Fold(k.Pos + k.Dir * World.RocketSpeed * v.RocketLead).Stand(k.Ang, 1), 1.15f);
@@ -595,7 +618,7 @@ public sealed unsafe partial class Render
         if (!glowPass)
         {
             BeginBlendMode(BlendMode.Alpha); Batch(9, () => Ground(v)); EndBlendMode(); BeginBlendMode(BlendMode.Additive);
-            Batch(10, () => { for (int i = 0; i < World.Max; i++) if (Theme == 4 && v.Cars[i] is { On: true } c && c.S.Alive && c.S.Air <= 0) { var sf = c.Seat(); if (Vector3.Distance(sf.Pos, Cam.Position) > 120 || sf.Up.Y < 0.985f) continue; var f = c.S.Fwd; var at = On(c.Pos - f * 2.9f, 0.05f); Quad(at, sf.Dir(f) * 2.3f, sf.Dir(new Vector2(-f.Y, f.X)) * 1.8f, new Color(255, 26, 20, (int)(58 + 120 * MathF.Max(c.S.Drifting ? 0.7f : 0, Braking(i, c.S))))); } }); EndBlendMode(); // tail lamps on the road
+            Batch(10, () => { for (int i = 0; i < World.Max; i++) if (Theme == 4 && v.Cars[i] is { On: true } c && c.S.Alive && c.S.Air <= 0) { var sf = c.Seat(); if (Vector3.Distance(sf.Pos, Cam.Position) > 120 || sf.Up.Y < 0.985f) continue; var f = c.S.Fwd; bool moto = c.S.Kind == CarKind.Bike; var at = On(c.Pos - f * (moto ? 1.9f : 2.9f), 0.05f); Quad(at, sf.Dir(f) * (moto ? 1.4f : 2.3f), sf.Dir(new Vector2(-f.Y, f.X)) * (moto ? 0.8f : 1.8f), new Color(255, 26, 20, (int)(58 + 120 * MathF.Max(c.S.Drifting ? 0.7f : 0, Braking(i, c.S))))); } }); EndBlendMode(); // tail lamps on the road
         }
         if (!glowPass && soot.Count > 0) { BeginBlendMode(BlendMode.Alpha); Batch(8, () => { foreach (var q in soot) { float a = 1 - (time - q.born) / 16; if (a > 0) Quad(q.p, q.x * q.size, q.z * q.size, new Color((byte)(q.born * 37 % 255), (byte)0, (byte)0, (byte)(200 * MathF.Min(1, a * 2)))); } }); EndBlendMode(); }
         if (!glowPass)
@@ -649,25 +672,28 @@ public sealed unsafe partial class Render
         Batch(1, () =>
         {
             foreach (var c in v.Cars) if (c.On && c.S.Alive && c.S.Boosting)
-                { var f = new Vector2(MathF.Cos(c.Yaw), MathF.Sin(c.Yaw)); var pf = CarModel.Forms[c.S.Kind]; var cf = c.Seat(); var r = cf.Dir(new(-f.Y, f.X)); var f3 = cf.Dir(f); for (int k = -1; k <= 1; k += 2) Flame(cf.Pos + f3 * pf.PipeX + cf.Up * (pf.PipeY + c.S.Lift * Rise) + r * k * pf.PipeZ, f3, (3.5f + 3.2f * MathF.Exp(-5 * boostAge[Array.IndexOf(v.Cars, c)])) * (0.92f + 0.08f * MathF.Sin(time * 61 + k)), 0.46f + 0.35f * MathF.Exp(-7 * boostAge[Array.IndexOf(v.Cars, c)]), Burning(c.S) ? Hot : Blue); for (int k = -1; k <= 1; k += 2) Flame(cf.Pos + f3 * pf.PipeX + cf.Up * (pf.PipeY + c.S.Lift * Rise) + r * k * pf.PipeZ, f3, 1.5f, 0.24f, new(226, 242, 255, 255)); }
+                { var f = new Vector2(MathF.Cos(c.Yaw), MathF.Sin(c.Yaw)); var pf = CarModel.Forms[c.S.Kind]; var cf = c.Seat(); var r = cf.Dir(new(-f.Y, f.X)); var f3 = cf.Dir(f); for (int k = -1; k <= 1; k += 2) Flame(Spot(c, Array.IndexOf(v.Cars, c), pf.PipeX, pf.PipeY + c.S.Lift * Rise, k * pf.PipeZ), f3, (3.5f + 3.2f * MathF.Exp(-5 * boostAge[Array.IndexOf(v.Cars, c)])) * (0.92f + 0.08f * MathF.Sin(time * 61 + k)), (c.S.Kind == CarKind.Bike ? 0.30f : 0.46f) + 0.35f * MathF.Exp(-7 * boostAge[Array.IndexOf(v.Cars, c)]), Burning(c.S) ? Hot : Blue); for (int k = -1; k <= 1; k += 2) Flame(Spot(c, Array.IndexOf(v.Cars, c), pf.PipeX, pf.PipeY + c.S.Lift * Rise, k * pf.PipeZ), f3, 1.5f, 0.24f, new(226, 242, 255, 255)); }
             for (int i = 0; i < World.Max; i++) if (v.Cars[i] is { On: true } pc && pc.S is { Alive: true, Kind: 1, UltT: > 0 }) { var o = On(pc, pc.Pos, 1.75f); float fade = MathF.Min(1, pc.S.UltT) * (glowPass ? 0.35f : 0.8f); for (int k = 0; k < 2; k++) { float a = time * 8 + k * MathF.PI; Flame(o, -new Vector3(MathF.Cos(a), 0, MathF.Sin(a)), 9, 1.3f, A(k == 0 ? new Color(255, 40, 50, 255) : new Color(50, 110, 255, 255), fade)); } } // siren: two turning beams
             foreach (var k in v.Rockets) Flame(On(k.Pos + k.Dir * (World.RocketSpeed * v.RocketLead - 0.7f), 1), Way(k.Pos, k.Dir), 3.2f, 0.5f, Hot);
         });
         if (v.Mine is { S.Alive: true } wm) Batch(5, () =>
         {   // slipstreams of the cars ahead: faint when you are near one, clear when you are in it
-            float reach = World.Reach(wm.S); int pick = -1, from = 0; float lead = 1e9f; for (int i = 0; i < World.Max; i++)
+            bool big = wm.S.Kind == CarKind.Race && wm.S.UltT > 0; float draft = wm.S.Draft; for (int i = 0; i < World.Max; i++)
             {
-                var w = wakes[i]; if (v.Cars[i] is not { On: true } o || o == wm || !o.S.Alive || w.Count < 6 || o.S.Vel.Length() < 16) continue; float best = 1e9f; int at = -1; for (int q = 0; q < w.Count; q++) { float d2 = Vector2.DistanceSquared(w[q].at, wm.Pos); if (d2 < best) { best = d2; at = q; } }
-                float off = MathF.Sqrt(best), far = (w.Count - at) * 1.5f; if (off > 12 || far > reach || far < 5 || Vector2.Dot(w[Math.Min(at + 2, w.Count - 1)].at - w[at].at, wm.S.Vel) <= 0) continue;
-                if (off + far * 0.03f < lead) { lead = off + far * 0.03f; pick = i; from = at; }
-            }
-            if (pick >= 0)
-            {   // only the one you can use best, or the road would be full of lines
-                var w = wakes[pick]; int at = from; float off = Vector2.Distance(w[at].at, wm.Pos); bool big = wm.S.Kind == CarKind.Race && wm.S.UltT > 0; float wd = big ? 1.9f : 1.15f;
-                float show = (big ? 0.5f : 0.22f) * Math.Clamp((12 - off) / 4, 0, 1) + 0.75f * wm.S.Draft * Math.Clamp(((big ? 7 : 4) - off) / 1.5f, 0, 1); var col = wm.S.Draft > 0.15f && off < 3 ? Ui.Mix(Wind, Ui.Accent, MathF.Min(1, wm.S.Draft * 1.6f)) : Wind; int last = w.Count - 2; float Fade(int q) => MathF.Exp(-(q - at) * 1.5f / 45) * Math.Clamp((q - at) / 5f, 0, 1) * Math.Clamp((last - q) / 2f, 0, 1);
-                for (int q = at; q < last; q++) { var a = w[q]; var b = w[q + 1]; if (Vector2.DistanceSquared(a.at, b.at) > 60) continue; float u = q * 1.5f; Color c0 = A(col, show * Fade(q)), c1 = A(col, show * Fade(q + 1)); Rlgl.CheckRenderBatchLimit(4); Vtx(a.p - a.side * wd, u, 0, c0); Vtx(a.p + a.side * wd, u, 1, c0); Vtx(b.p + b.side * wd, u + 1.5f, 1, c1); Vtx(b.p - b.side * wd, u + 1.5f, 0, c1); }
+                var w = wakes[i]; if (airShow[i] < 0.01f || w.Count < 6) continue; float from = airFrom[i], off = airOff[i], end = w[^1].m + Vector2.Distance(w[^1].at, v.Cars[i].Pos) - 2.5f, wd = airWide;
+                float show = airShow[i] * ((big ? 0.5f : 0.22f) * Math.Clamp((12 - off) / 4, 0, 1) + 0.75f * draft * Math.Clamp(((big ? 7 : 4) - off) / 1.5f, 0, 1)); var col = Ui.Mix(Wind, Ui.Accent, MathF.Min(1, draft * 1.6f) * Math.Clamp((draft - 0.08f) / 0.12f, 0, 1) * Math.Clamp((4.5f - off) / 2, 0, 1)); float Fade(float m) => MathF.Exp(-MathF.Max(0, m - from) / 45) * Math.Clamp((m - from) / 7.5f, 0, 1) * Math.Clamp((end - m) / 4, 0, 1);
+                for (int q = 0; q < w.Count - 1; q++) { var a = w[q]; var b = w[q + 1]; if (b.m < from || Vector2.DistanceSquared(a.at, b.at) > 60) continue; Color c0 = A(col, show * Fade(a.m)), c1 = A(col, show * Fade(b.m)); Rlgl.CheckRenderBatchLimit(4); Vtx(a.p - a.side * wd, a.m, 0, c0); Vtx(a.p + a.side * wd, a.m, 1, c0); Vtx(b.p + b.side * wd, b.m, 1, c1); Vtx(b.p - b.side * wd, b.m, 0, c1); }
             }
         });
+        if (v.Ices.Any(q => q.Fire))
+        {   // the burning road behind the motorcycle
+            float Hold(Ice q) => MathF.Min(1, q.Age * 6) * MathF.Min(1, (q.Lasts - q.Age) / 1.2f); bool Seen(Ice q) => q.Fire && Hold(q) > 0 && Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) < 190;
+            Batch(10, () => { foreach (var q in v.Ices) if (Seen(q)) { var sf = Track.Fold(q.Pos); float g = 3.6f; Quad(sf.Pos + sf.Up * 0.06f, sf.Dir(Vector2.UnitX) * g, sf.Dir(Vector2.UnitY) * g, A(new(255, 96, 24, 255), Hold(q) * (glowPass ? 0.10f : 0.34f))); } });
+            Batch(12, () =>
+            {
+                foreach (var q in v.Ices) if (Seen(q)) { var sf = Track.Fold(q.Pos); float h = Hold(q); for (int k = 0; k < 4; k++) { float z = q.Id * 2.4f + k * 1.9f; var p = sf.Pos + sf.Dir(new(MathF.Cos(z), MathF.Sin(z))) * (0.25f + 0.42f * k); var side = Vector3.Normalize(Vector3.Cross(p - Cam.Position, sf.Up)); float hi = (1.15f + 0.55f * MathF.Abs(MathF.Sin(z * 3.7f))) * (0.35f + 0.65f * h), wi = 0.95f; var c = new Color((byte)((q.Id * 37 + k * 91) % 256), (byte)255, (byte)255, (byte)(255 * h * (glowPass ? 0.30f : 0.85f))); Rlgl.CheckRenderBatchLimit(4); Vtx(p - side * wi, 0, 0, c); Vtx(p + side * wi, 1, 0, c); Vtx(p + side * wi + sf.Up * hi * 1.5f, 1, 1, c); Vtx(p - side * wi + sf.Up * hi * 1.5f, 0, 1, c); } }
+            });
+        }
         LampGlow(right, up);
         Batch(2, () => { foreach (var b in rings) { float a = b.Age / b.Max, s = b.Size * (1 - MathF.Pow(1 - a, 3)) * 1.25f; Quad(b.P, Vector3.UnitX * s, Vector3.UnitZ * s, A(b.C, (1 - a) * (glowPass ? 0.25f : 0.75f))); } });
         foreach (bool air in new[] { true, false }) Batch(air ? 6 : 3, () =>
@@ -703,10 +729,10 @@ public sealed unsafe partial class Render
         {
             if (v.Cars[i] is not { On: true } c || !c.S.Alive || First && !rearPass && i == camFor) continue; int n = 0; if (c.S.Mines > 0) has[n++] = (Item.Mines, Glass(Item.Mines)); if (c.S.Strips > 0) has[n++] = (Item.Spikes, Glass(Item.Spikes)); if (c.S.Oils > 0) has[n++] = (Item.Oil, Glass(Item.Oil)); if (c.S.Shields > 0) has[n++] = (Item.Shield, Glass(Item.Shield)); if (n == 0) continue;
             var sf = c.Seat(); float far = Vector3.Distance(sf.Pos, Cam.Position), a = Math.Clamp((95 - far) / 25, 0, 1) * Math.Clamp((far - 3) / 2, 0, 1); if (a <= 0) continue; float yaw = c.Yaw + c.S.Spin / 0.85f * MathF.Tau; var f = sf.Dir(new(MathF.Cos(yaw), MathF.Sin(yaw))); var r = sf.Dir(new(-MathF.Sin(yaw), MathF.Cos(yaw)));
-            float big = i == camFor ? 1 : Math.Clamp(far / 15, 1, 2); float Half(int q) => (q == 0 ? 0.37f : 0.265f) * big; /* other cars' signs shrink less with distance, so you can read what they carry */ float wide = -0.07f; for (int q = 0; q < n; q++) wide += Half(q) * 2 + 0.07f; float at = -wide / 2; // the first one is larger, the others follow beside it
+            bool moto = c.S.Kind == CarKind.Bike; float big = i == camFor ? moto ? 0.62f : 1 : Math.Clamp(far / 15, 1, 2); float Half(int q) => (q == 0 ? 0.37f : 0.265f) * big; /* other cars' signs shrink less with distance, so you can read what they carry */ float wide = -0.07f; for (int q = 0; q < n; q++) wide += Half(q) * 2 + 0.07f; float at = -wide / 2; // the first one is larger, the others follow beside it
             for (int q = 0; q < n; q++)
             {
-                float h = Half(q); var p = sf.Pos - f * 2.72f + sf.Up * (0.52f + 0.37f * (big - 1) + c.S.Lift * Rise + springs[i].H + 0.02f * MathF.Sin(time * 2.2f + i + q)) + r * (at + h); at += h * 2 + 0.07f;
+                float h = Half(q); var p = sf.Pos - f * (moto ? 1.75f : 2.72f) + sf.Up * ((moto ? 0.42f : 0.52f) + 0.37f * (big - 1) + c.S.Lift * Rise + springs[i].H + 0.02f * MathF.Sin(time * 2.2f + i + q)) + r * (at + h); at += h * 2 + 0.07f;
                 void Face(uint tex, float z, float back, Color col, float al) { Rlgl.SetTexture(tex); Rlgl.Begin(DrawMode.Quads); Rlgl.Color4ub(col.R, col.G, col.B, (byte)(255 * a * al)); void C(float x, float y) { var w = p - f * back + r * (x * z) + sf.Up * (y * z); Rlgl.TexCoord2f(x * 0.5f + 0.5f, 0.5f - y * 0.5f); Rlgl.Vertex3f(w.X, w.Y, w.Z); } C(-1, 1); C(-1, -1); C(1, -1); C(1, 1); Rlgl.End(); Rlgl.SetTexture(0); }
                 Face(tile.Id, h * 1.33f, 0, has[q].glass, glowPass ? 0.30f : 0.92f); if (glowPass) continue; Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthMask(); /* so the speed blur leaves the signs sharp */ for (int twice = 0; twice < 2; twice++) Face(Ui.Icons[(int)has[q].what].Id, h * 0.74f, 0.012f, Color.White, 0.95f); Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask();
             }
@@ -730,7 +756,7 @@ public sealed unsafe partial class Render
         for (int i = 0; i < World.Max; i++) if (v.Cars[i] is { On: true } c && c.S.Alive && Vector3.Distance(c.Seat().Pos, Cam.Position) < 160)
         {
             float up = MathF.Max(0, c.S.Air) + c.S.Lift * Rise * 0.6f, wide = 1 + up * 0.14f, yaw = c.Yaw + c.S.Spin / 0.85f * MathF.Tau; var col = new Color((byte)255, (byte)255, (byte)255, (byte)(235 * MathF.Exp(-up * 0.45f))); if (col.A < 6) continue;
-            var f = new Vector2(MathF.Cos(yaw), MathF.Sin(yaw)) * (3.3f * wide); var r = new Vector2(-MathF.Sin(yaw), MathF.Cos(yaw)) * (2.1f * wide); const int A = 6, B = 4; Span<Vector3> g = stackalloc Vector3[(A + 1) * (B + 1)];
+            var f = new Vector2(MathF.Cos(yaw), MathF.Sin(yaw)) * (3.3f * wide * (c.S.Kind == CarKind.Bike ? 0.58f : 1)); var r = new Vector2(-MathF.Sin(yaw), MathF.Cos(yaw)) * (2.1f * wide * (c.S.Kind == CarKind.Bike ? 0.46f : 1)); const int A = 6, B = 4; Span<Vector3> g = stackalloc Vector3[(A + 1) * (B + 1)];
             for (int a = 0; a <= A; a++) for (int b = 0; b <= B; b++) g[a * (B + 1) + b] = On(c.Pos + f * (a * 2f / A - 1) + r * (b * 2f / B - 1), 0.035f);
             for (int a = 0; a < A; a++) for (int b = 0; b < B; b++) { Rlgl.CheckRenderBatchLimit(4); void P(Span<Vector3> q, int x, int y) => Vtx(q[x * (B + 1) + y], x / (float)A, y / (float)B, col); P(g, a, b); P(g, a, b + 1); P(g, a + 1, b + 1); P(g, a + 1, b); }
         }
@@ -757,12 +783,27 @@ public sealed unsafe partial class Render
     }
     static float Pop(float t) => t <= 0 ? 0 : t > 0.9f ? 1 : 1 - MathF.Exp(-8 * t) * MathF.Cos(17 * t) * (1 + t);
     void Part(Mesh m, int part, Matrix4x4 w) { Set(car, "part", part); DrawMesh(m, carMat, Matrix4x4.Transpose(w * mirror)); }
-    const float Rise = 2.25f; static bool Burning(in Car s) => s.Kind == 3 && s.Boosting && s.Boost <= 0 && s.Nitro < 0.05f;
+    const float Rise = 2.25f; static bool Burning(in Car s) => s.Blazing || s.Kind == 3 && s.Boosting && s.Boost <= 0 && s.Nitro < 0.05f;
+    /// <summary>The motorcycle leans into the curve with its rider, lifts the front wheel under boost and stands on two wheels in one line.</summary>
+    void DrawBike(CarView c, int idx, Matrix4x4 root)
+    {
+        ref var s = ref c.S; var form = CarModel.Forms[s.Kind]; bool own = First && !rearPass && !Showroom && idx == camFor; float up = Showroom ? 0 : MathF.Max(0, springs[idx].P * 1.2f + 0.10f * squat[idx] * MathF.Exp(-1.6f * boostAge[idx]) + (s.Air > 0 ? 0.08f : 0)), x0 = -CarModel.Bike.AxleX;
+        var body = Matrix4x4.CreateTranslation(-x0, 0, 0) * Matrix4x4.CreateRotationZ(up) * Matrix4x4.CreateTranslation(x0, Showroom ? 0 : MathF.Max(0, springs[idx].H * 0.5f), 0) * Matrix4x4.CreateRotationX(Showroom ? 0 : lean[idx]) * root; Matrix4x4.Invert(body, out var inv); Set(car, "eyeLocal", Vector3.Transform(Cam.Position, inv));
+        Part(Model.Body[s.Kind], 0, body); Part(Model.Cabin[s.Kind], 11, body); Part(Model.Trim[s.Kind], 2, body); Part(Model.Metal, 4, body); Part(Model.Lights[s.Kind], 5, body); Part(Model.Tails[s.Kind], 6, body); Part(Model.Rider, 9, body); if (!own) Part(Model.Helmet, 10, body);
+        foreach (int x in new[] { -1, 1 })
+        {
+            bool flat = (s.Flat >> (x > 0 ? 0 : 2) & 1) != 0; var turn = Matrix4x4.CreateScale(CarModel.Bike.Wheel, CarModel.Bike.Wheel, x > 0 ? 0.56f : 0.72f) * Matrix4x4.CreateRotationZ(-wheel[idx]); var at = Matrix4x4.CreateRotationY(x > 0 ? -s.Steer * 0.16f : 0) * Matrix4x4.CreateTranslation(x * CarModel.Bike.AxleX, CarModel.Bike.AxleY - (flat ? 0.07f : 0), 0) * body;
+            Part(Model.Tyre, 3, flat ? turn * Matrix4x4.CreateScale(1.05f, 0.82f, 1.25f) * at : turn * at); Part(Model.Rim, 4, turn * at); if (s.Blades > 0) { float grow = MathF.Min(1, MathF.Min(s.Blades, Drive.BladeTime - s.Blades) * 5); foreach (int z in new[] { -1, 1 }) Piece(hubBlade, Matrix4x4.CreateScale(1, 1, MathF.Max(0.01f, grow)) * Matrix4x4.CreateRotationZ(-wheel[idx] * z) * Matrix4x4.CreateRotationY(z > 0 ? 0 : MathF.PI) * Matrix4x4.CreateTranslation(0, 0, z * 0.17f) * at); }
+        }
+        float k = own ? 0 : Pop(mount[idx, 0]); if (k > 0) { Piece(cube, Matrix4x4.CreateScale(0.06f, 0.36f * k, 0.06f) * Matrix4x4.CreateTranslation(form.TurretX, form.TurretY - 0.18f, 0) * body, 0, new(40, 43, 50, 255)); var tur = Matrix4x4.CreateScale(k * 0.55f) * Matrix4x4.CreateRotationY(c.Yaw + s.Spin / 0.85f * MathF.Tau - s.Aim / 65536f * MathF.Tau) * Matrix4x4.CreateTranslation(form.TurretX, form.TurretY, 0) * body; Piece(turretBase, Matrix4x4.CreateScale(0.5f, 1, 0.5f) * tur); Piece(turret, tur); Piece(barrels, Matrix4x4.CreateTranslation(-MathF.Min(0.2f, s.FireCd * 2), 0, 0) * tur); }
+        k = Pop(mount[idx, 2]) * 0.50f; if (k > 0) for (int n = 0; n < 2; n++) { float z = n == 0 ? form.TubeZ : -form.TubeZ; var p = Matrix4x4.CreateScale(k) * Matrix4x4.CreateRotationY(n * MathF.PI) * Matrix4x4.CreateTranslation(-0.74f, form.TubeY, z) * body; Piece(tube, n == 0 ? p : Matrix4x4.CreateScale(-1, 1, 1) * p); if (n < s.Rockets) RocketBody(Matrix4x4.CreateTranslation(-0.68f, form.TubeY, z) * body, 0.92f * k); }
+    }
     void DrawCar(CarView c, int idx)
     {
         ref var s = ref c.S; var col = Colors[idx]; float fl = MathF.Max(flash[idx], s.Safe > 0 ? 0.3f + 0.3f * MathF.Sin(time * 22) : 0), yaw = c.Yaw + s.Spin / 0.85f * MathF.Tau, sp = s.Vel.Length(), roll = Showroom ? 0 : springs[idx].R, pitch = Showroom ? 0 : springs[idx].P; for (int q = 0; q < 4; q++) if ((s.Flat >> q & 1) != 0) { roll += q % 2 == 0 ? -0.022f : 0.022f; pitch += q < 2 ? -0.012f : 0.012f; }
         var root = Showroom ? Matrix4x4.CreateRotationY(-yaw) * Matrix4x4.CreateTranslation(On(c.Pos)) : c.Seat().Stand(yaw); float lift = s.Lift; var body = Matrix4x4.CreateRotationZ(pitch + lift * 0.02f * MathF.Sin(time * 7)) * Matrix4x4.CreateRotationX(-roll * (1 + 3 * lift)) * Matrix4x4.CreateTranslation(0, lift * Rise + (Showroom ? 0 : springs[idx].H), 0) * root;
         Set(car, "kind", (int)s.Kind); Rlgl.ActiveTextureSlot(12); Rlgl.EnableTexture(wordTex); Rlgl.ActiveTextureSlot(0); Set(car, "fade", Showroom || Edit || First && idx == camFor ? 0f : 1f); Set(car, "steel", s.Metal > 1.5f ? MathF.Min(1, (Drive.MetalTime - s.Metal) * 5) : s.Metal > 0 ? 0.5f + 0.5f * MathF.Cos(s.Metal * 21) : 0f); Set(car, "tint", new Vector3(col.R, col.G, col.B) / 255); Set(car, "flash", fl); Set(car, "brake", sp < 2 || s.Drifting ? 1f : Braking(idx, s)); Matrix4x4.Invert(body, out var inv); Set(car, "eyeLocal", Vector3.Transform(Cam.Position, inv));
+        if (s.Kind == CarKind.Bike) { DrawBike(c, idx, root); return; }
         var form = CarModel.Forms[s.Kind]; float track = form.Wide - 0.115f + 0.95f * Math.Clamp(lift, 0, 1); Set(car, "win", form.Win); Set(car, "win2", form.Win2); Part(Model.Body[s.Kind], 0, body); Part(Model.Cabin[s.Kind], 1, body); Part(Model.Trim[s.Kind], 2, body); Part(Model.Lights[s.Kind], 5, body); Part(Model.Tails[s.Kind], 6, body); var size = Matrix4x4.CreateScale(form.WheelSize); float fat = s.Kind == 3 ? 1 : 0; // wide tyres at the back
         foreach (int x in new[] { -1, 1 }) foreach (int z in new[] { -1, 1 }) { var w = size * Matrix4x4.CreateRotationZ(-wheel[idx]) * Matrix4x4.CreateRotationY(x > 0 ? -s.Steer * 0.45f : 0) * Matrix4x4.CreateTranslation(x * CarModel.WheelX, form.WheelY + (x < 0 ? fat * 0.035f : 0), z * (track - (x < 0 ? fat * 0.03f : 0))) * root; if (x < 0 && fat > 0) w = Matrix4x4.CreateScale(1.09f, 1.09f, 1.22f) * w; if ((s.Flat >> ((x > 0 ? 0 : 2) + (z > 0 ? 1 : 0)) & 1) != 0) { var turn = size * Matrix4x4.CreateRotationZ(-wheel[idx]) * Matrix4x4.CreateScale(1.05f, 0.80f, 1.14f) * Matrix4x4.CreateRotationY(x > 0 ? -s.Steer * 0.45f : 0) * Matrix4x4.CreateTranslation(x * CarModel.WheelX, form.WheelY - 0.085f, z * track) * root; Part(Model.Tyre, 3, turn); w = size * Matrix4x4.CreateRotationZ(-wheel[idx]) * Matrix4x4.CreateRotationY(x > 0 ? -s.Steer * 0.45f : 0) * Matrix4x4.CreateTranslation(x * CarModel.WheelX, form.WheelY - 0.085f, z * track) * root; } else Part(Model.Tyre, 3, w); if (s.Kind == CarKind.Agent) Piece(wire, w); else Part(Model.Rim, 4, w); }
         float k = First && !rearPass && idx == camFor ? 0 : Pop(mount[idx, 0]); // from the driver's seat your own gun would only block the view

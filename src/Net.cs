@@ -137,7 +137,7 @@ public abstract class Session : IDisposable
     public readonly View V = new(); public byte Kind; public Link? Link; public string? Ended;
     public abstract void Update(double dt, Func<CInput> input);
     public abstract void Dispose();
-    public const byte Proto = 16;
+    public const byte Proto = 17;
     public static byte[] Packet(Msg m, uint key, Action<BinaryWriter>? body = null)
     {
         var ms = new MemoryStream(); var w = new BinaryWriter(ms);
@@ -282,7 +282,7 @@ public sealed class HostSession : Session
         w.Write((byte)W.Rockets.Count);
         foreach (var m in W.Rockets) { w.Write(m.Id); w.Write((Half)m.Pos.X); w.Write((Half)m.Pos.Y); w.Write((Half)m.Ang); w.Write(m.Owner); }
         w.Write((byte)W.Domes.Count); foreach (var d in W.Domes) { w.Write(d.Id); w.Write(d.Owner); w.Write((byte)Math.Clamp(d.Hp, 0, 255)); w.Write((Half)d.Age); }
-        var fresh = W.Ices.Where(q => q.Age < 0.6f).TakeLast(30).ToArray(); w.Write((byte)fresh.Length); foreach (var q in fresh) { w.Write(q.Id); w.Write((Half)q.Pos.X); w.Write((Half)q.Pos.Y); w.Write((byte)(q.Owner | (q.Oil ? 128 : 0))); } // sent a few times while new, everyone ages them alone
+        var fresh = W.Ices.Where(q => q.Age < 0.6f).TakeLast(30).ToArray(); w.Write((byte)fresh.Length); foreach (var q in fresh) { w.Write(q.Id); w.Write((Half)q.Pos.X); w.Write((Half)q.Pos.Y); w.Write((byte)(q.Owner | (q.Oil ? 128 : 0) | (q.Fire ? 64 : 0))); } // sent a few times while new, everyone ages them alone
         w.Write((byte)W.Strips.Count); foreach (var q in W.Strips) { w.Write(q.Id); w.Write((Half)q.Pos.X); w.Write((Half)q.Pos.Y); w.Write((Half)q.Yaw); w.Write((Half)q.Half); w.Write((Half)q.Gap); w.Write((Half)q.Age); w.Write((byte)(q.Owner | (q.Block ? 128 : 0))); }
         var ev = W.Events.TakeLast(22).ToArray(); w.Write((byte)ev.Length);
         foreach (var e in ev) { w.Write(e.Id); w.Write((byte)e.Type); w.Write((Half)e.Pos.X); w.Write((Half)e.Pos.Y); w.Write(e.A); w.Write(e.B); if (e.Type is Ev.Shot or Ev.Clang) { w.Write((Half)e.Vel.X); w.Write((Half)e.Vel.Y); } }
@@ -461,7 +461,7 @@ public sealed class ClientSession : Session
         V.Mines = mines; n = r.ReadByte(); var rockets = new List<Rocket>();
         for (int q = 0; q < n; q++) rockets.Add(new Rocket { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Ang = (float)r.ReadHalf(), Owner = r.ReadByte() });
         V.Rockets = rockets; n = r.ReadByte(); var domes = new List<Dome>(); for (int q = 0; q < n; q++) domes.Add(new Dome { Id = r.ReadUInt16(), Owner = (byte)Math.Min(World.Max - 1, (int)r.ReadByte()), Hp = r.ReadByte(), Age = (float)r.ReadHalf() });
-        V.Domes = domes; n = r.ReadByte(); if (V.Phase is Phase.Lobby or Phase.Countdown) V.Ices.Clear(); for (int q = 0; q < n; q++) { var x = new Ice { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Owner = r.ReadByte() }; x.Oil = x.Owner > 127; x.Owner &= 127; if (!V.Ices.Any(y => y.Id == x.Id)) V.Ices.Add(x); } n = r.ReadByte(); var strips = new List<Strip>(); for (int q = 0; q < n; q++) { float G() => (float)r.ReadHalf(); var x = new Strip { Id = r.ReadUInt16(), Pos = new(G(), G()), Yaw = G(), Half = G(), Gap = G(), Age = G() }; int b = r.ReadByte(); x.Owner = (byte)(b & 7); x.Block = b > 127; if (float.IsFinite(x.Pos.X + x.Pos.Y + x.Yaw + x.Half + x.Gap + x.Age) && MathF.Abs(x.Half) < 40) strips.Add(x); } V.Strips = strips; n = r.ReadByte();
+        V.Domes = domes; n = r.ReadByte(); if (V.Phase is Phase.Lobby or Phase.Countdown) V.Ices.Clear(); for (int q = 0; q < n; q++) { var x = new Ice { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Owner = r.ReadByte() }; x.Oil = x.Owner > 127; x.Fire = (x.Owner & 64) != 0; x.Owner &= 7; if (!V.Ices.Any(y => y.Id == x.Id)) V.Ices.Add(x); } n = r.ReadByte(); var strips = new List<Strip>(); for (int q = 0; q < n; q++) { float G() => (float)r.ReadHalf(); var x = new Strip { Id = r.ReadUInt16(), Pos = new(G(), G()), Yaw = G(), Half = G(), Gap = G(), Age = G() }; int b = r.ReadByte(); x.Owner = (byte)(b & 7); x.Block = b > 127; if (float.IsFinite(x.Pos.X + x.Pos.Y + x.Yaw + x.Half + x.Gap + x.Age) && MathF.Abs(x.Half) < 40) strips.Add(x); } V.Strips = strips; n = r.ReadByte();
         for (int q = 0; q < n; q++)
         {
             var e = new GameEvent { Id = r.ReadUInt32(), Type = (Ev)r.ReadByte(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), A = r.ReadByte(), B = r.ReadByte() }; if (e.Type is Ev.Shot or Ev.Clang) { e.Vel = new((float)r.ReadHalf(), (float)r.ReadHalf()); e.Age = V.RocketLead; }

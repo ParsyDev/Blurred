@@ -10,7 +10,7 @@ Download `Blurred.zip` from the [latest release](../../releases/latest), unzip i
 
 ## What's in it
 
-- Six cars, each with its own ability
+- Six cars and a motorcycle, each with its own ability
 - Turret, rockets, mines, shield, spike strip, oil and more
 - Wall rides, tunnels you can drive all the way around, drifting, slipstream
 - Maps: Downtown, Canyon, Glacier, Oval, plus a map maker

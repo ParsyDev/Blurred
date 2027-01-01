@@ -7,9 +7,9 @@ namespace Blurred;
 /// The car is described as a smooth mathematical shape and turned into a mesh at start-up, so every edge is rounded like pressed metal.
 /// x is forward, y up, z right, in metres.
 /// </summary>
-public sealed unsafe class CarModel
+public sealed unsafe partial class CarModel
 {
-    public readonly Mesh Tyre, Rim, Soft; public readonly Mesh[] Body, Cabin, Trim, Lights, Tails; // one of each per car
+    public readonly Mesh Tyre, Rim, Soft; public readonly Mesh[] Body, Cabin, Trim, Lights, Tails; /* one of each per car */ public readonly Mesh Metal, Rider, Helmet; // only for the motorcycle
     public const float WheelX = 1.35f, WheelY = 0.42f;
     delegate float Shape(Vector3 p);
 
@@ -33,12 +33,12 @@ public sealed unsafe class CarModel
     {
         public required Vector2[] Side, Roof, Bumper; public float Round = 0.17f, Wide = 0.935f, Lean = 0.11f, Nose = 0.19f, Arch = 0.585f, WheelY = CarModel.WheelY, WheelSize = 1, RoofWide = 0.845f, RoofLean = 0.50f, RoofBase = 1, LampY = 0.69f, LampZ = 0.535f, LampW = 0.185f, LampH = 0.078f, TailY = 0.83f, TailZ, TailW = 0.74f, TailH = 0.05f, Bump = 0.045f, CabinRound = 0.13f, LampR = 0.03f, Hip, Crease = 1;
         public Vector2[]? PodF, PodR; public float PodIn = 0.60f, PodRound = 0.09f, PodBlend = 0.07f, Waist; /* narrow between the wheels */ public bool Classic; public float Well = 0.5f; // no plastic sills; how deep the wheels sit in the body
-        public bool Flare = true; // arches that swell out over the wheels
+        public bool Bike; public bool Flare = true; // arches that swell out over the wheels
         /// <summary>Where things sit on this car: turret x and height, rocket tube height and distance, mine height.</summary>
         public float TurretX = -0.45f, TurretY = 1.575f, TubeY = 1.13f, TubeZ = 1.07f, MineX = -1.84f, MineY = 1.085f, Tall = 1.85f, PipeX = -2.3f, PipeY = 0.385f, PipeZ = 0.505f, EyeX = 0.55f, EyeY = 0;
         /// <summary>Height of the bodywork at a point along the car.</summary>
         /// <summary>Where the air tears off at the tail: the rear corner just outside the lamps.</summary>
-        public Vector3 Corner => new(-2.06f, TailY, Width(-2.06f, TailY) - 0.05f);
+        public Vector3 Corner => Bike ? new(-1.10f, 1.12f, 0.09f) : new(-2.06f, TailY, Width(-2.06f, TailY) - 0.05f);
         public float Top(float x) { float top = 0; foreach (var q in new[] { Side, Roof }) for (int i = 0; i < q.Length; i++) { var a = q[i]; var b = q[(i + 1) % q.Length]; if (MathF.Abs(a.X - b.X) > 0.01f && x >= MathF.Min(a.X, b.X) && x <= MathF.Max(a.X, b.X)) top = MathF.Max(top, a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X)); } return top; }
         /// <summary>Window slopes for the paint: front x and slope, rear x and slope; roof width and lean, lower and upper edge.</summary>
         public Vector4 Win = new(0.98f + 0.96f * 2.18f, 2.18f, -1.72f - 1.05f * 2.19f, 2.19f), Win2 = new(1.345f, 0.5f, 1.075f, 1.395f);
@@ -100,6 +100,11 @@ public sealed unsafe class CarModel
             Round = 0.05f, Wide = 0.975f, Lean = 0.01f, Nose = 0.05f, Waist = 0.17f, Arch = 0.565f, Flare = false, Classic = true, Well = 0.685f, RoofWide = 0.55f, RoofLean = 0.40f, RoofBase = 0.66f, LampY = 0.60f, LampZ = 0.80f, LampW = 0.075f, LampH = 0.055f, TailY = 0.79f, TailZ = 0.80f, TailW = 0.10f, TailH = 0.022f, Bump = 0, CabinRound = 0.10f, TurretX = -0.36f, TurretY = 1.275f, TubeY = 1.05f, TubeZ = 1.09f, MineY = 0.8f,
             Win = new(0.86f + 0.58f * 1.40f, 1.40f, -2.00f - 0.78f * 3.816f, 3.816f), Win2 = new(0.55f + 0.40f * 0.66f, 0.40f, 0.755f, 1.09f), EyeX = 0.10f, EyeY = 1.24f,
         },
+        new()
+        {   // motorcycle: its shapes are in Bike.cs, these are only the outline of bike and rider and where things sit
+            Bike = true, Side = [new(1.13f, 0.86f), new(0.86f, 1.10f), new(-0.60f, 1.10f), new(-1.15f, 1.18f), new(-1.10f, 0.40f), new(1.10f, 0.40f)], Roof = [new(0.52f, 1.10f), new(0.42f, 1.55f), new(0.10f, 1.45f), new(-0.45f, 1.18f), new(-0.40f, 1.00f), new(0.45f, 1.00f)], Bumper = low,
+            Wide = 0.30f, TurretX = -0.96f, TurretY = 1.50f, TubeY = 0.97f, TubeZ = 0.33f, MineX = -1.0f, MineY = 1.0f, PipeX = -1.02f, PipeY = 0.71f, PipeZ = 0.21f, EyeX = 0.44f, EyeY = 1.47f,
+        },
     ];
     static float TyreShape(Vector3 p) { float r = MathF.Sqrt(p.X * p.X + p.Y * p.Y); return Max(Rect(r - 0.35f, p.Z, 0.07f, 0.155f, 0.05f), 0.284f - r, 0.02f); }
     static float RimShape(Vector3 p)
@@ -144,7 +149,7 @@ public sealed unsafe class CarModel
             () => Net(TyreShape, new(-0.5f, -0.5f, -0.25f), new(0.5f, 0.5f, 0.25f), 0.026f), () => Net(RimShape, new(-0.35f, -0.35f, -0.2f), new(0.35f, 0.35f, 0.2f), 0.014f),
             () => Net(p => { var q = Vector3.Abs(p) - new Vector3(0.38f); return Vector3.Max(q, default).Length() + MathF.Min(MathF.Max(q.X, MathF.Max(q.Y, q.Z)), 0) - 0.12f; }, new(-0.6f), new(0.6f), 0.06f),
         };
-        foreach (var f in Forms) parts.AddRange([() => Net(f.Shell, lo, hi, 0.038f), () => Net(f.CabinShape, lo, hi with { Y = f.Tall }, 0.045f), () => Net(f.TrimShape, lo, hi, 0.038f), () => Net(p => f.Inset(p, f.HeadShape(p)), new(1.5f, 0.4f, -1.1f), new(2.4f, 1.1f, 1.1f), 0.02f), () => Net(p => f.Inset(p, f.TailShape(p)), new(-2.4f, 0.6f, -1.1f), new(-1.6f, 1.2f, 1.1f), 0.022f)]);
-        var done = new (Vector3[], Vector3[], ushort[] i)[parts.Count]; Parallel.For(0, parts.Count, k => done[k] = parts[k]()); var m = done.Select(Upload).ToArray(); (Tyre, Rim, Soft) = (m[0], m[1], m[2]); Mesh[] Each(int k) => Forms.Select((_, i) => m[3 + i * 5 + k]).ToArray(); (Body, Cabin, Trim, Lights, Tails) = (Each(0), Each(1), Each(2), Each(3), Each(4)); Triangles = done.Take(2).Sum(d => d.i.Length / 3) * 4 + done.Skip(3).Take(5).Sum(d => d.i.Length / 3);
+        foreach (var f in Forms) if (f.Bike) parts.AddRange([() => Net(Bike.Body, new(-1.3f, 0.12f, -0.4f), new(1.35f, 1.3f, 0.4f), 0.0175f), () => Net(Bike.Screen, new(0.5f, 0.95f, -0.25f), new(1.1f, 1.35f, 0.25f), 0.014f), () => Net(Bike.Frame, new(-1.3f, 0.2f, -0.55f), new(1.05f, 1.25f, 0.55f), 0.0165f), () => Net(Bike.Lamp, new(0.7f, 0.75f, -0.25f), new(1.25f, 1.05f, 0.25f), 0.010f), () => Net(Bike.Rear, new(-1.3f, 1.0f, -0.15f), new(-0.95f, 1.3f, 0.15f), 0.010f)]); else parts.AddRange([() => Net(f.Shell, lo, hi, 0.038f), () => Net(f.CabinShape, lo, hi with { Y = f.Tall }, 0.045f), () => Net(f.TrimShape, lo, hi, 0.038f), () => Net(p => f.Inset(p, f.HeadShape(p)), new(1.5f, 0.4f, -1.1f), new(2.4f, 1.1f, 1.1f), 0.02f), () => Net(p => f.Inset(p, f.TailShape(p)), new(-2.4f, 0.6f, -1.1f), new(-1.6f, 1.2f, 1.1f), 0.022f)]); parts.AddRange([() => Net(Bike.Metal, new(-1.1f, 0.15f, -0.35f), new(1.15f, 1.1f, 0.35f), 0.014f), () => Net(Bike.Rider, new(-0.7f, 0.4f, -0.55f), new(0.65f, 1.6f, 0.55f), 0.0135f), () => Net(Bike.Helmet, new(0.05f, 1.2f, -0.25f), new(0.65f, 1.7f, 0.25f), 0.0095f)]);
+        var done = new (Vector3[], Vector3[], ushort[] i)[parts.Count]; Parallel.For(0, parts.Count, k => done[k] = parts[k]()); var m = done.Select(Upload).ToArray(); (Tyre, Rim, Soft) = (m[0], m[1], m[2]); (Metal, Rider, Helmet) = (m[^3], m[^2], m[^1]); Mesh[] Each(int k) => Forms.Select((_, i) => m[3 + i * 5 + k]).ToArray(); (Body, Cabin, Trim, Lights, Tails) = (Each(0), Each(1), Each(2), Each(3), Each(4)); Triangles = done.Take(2).Sum(d => d.i.Length / 3) * 4 + done.Skip(3).Take(5).Sum(d => d.i.Length / 3);
     }
 }

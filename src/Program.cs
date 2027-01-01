@@ -173,10 +173,10 @@ static partial class Program
         if (hit >= 0) SaveName(); if (open) { Clicked = IsMouseButtonPressed(MouseButton.Left); Controls(); return; }
         switch (hit) { case 0: Solo(); break; case 1: Host(2); break; case 2: screen = Screen.Join; lan = new LanFinder(); break; case 3: OpenEdit(chosen); eOpen = false; screen = Screen.Edit; break; }
     }
-    static readonly string[] ultText = ["Leaves slippery ice behind you", "Blocks the road, only one gap", "Mends your tyres and charges", "Rides up and drives over others", "Hooks a car or wall, pulls you in", "Huge slipstream, also from far back"];
-    static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click"];
+    static readonly string[] ultText = ["Leaves slippery ice behind you", "Blocks the road, only one gap", "Mends your tyres and charges", "Rides up and drives over others", "Hooks a car or wall, pulls you in", "Huge slipstream, also from far back", "Free nitro, sets the road on fire"];
+    static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click", "Passing cars close pulls you on"];
     static readonly float[] statBar = new float[4];
-    static readonly float[] pickIn = new float[6];
+    static readonly float[] pickIn = new float[CarKind.All.Length];
     /// <summary>The car choice: one dark strip across the whole screen with a sign for every car, then its name and values, and what it can do.</summary>
     static void Garage()
     {

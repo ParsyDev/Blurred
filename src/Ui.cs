@@ -12,7 +12,7 @@ static unsafe class Ui
     public static Color Mix(Color a, Color b, float t) => new((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t), (byte)255);
     /// <summary>The two lights of the menu studio. Each car has its own pair.</summary>
     public static Vector3 StageA = new(0.28f, 0.74f, 1f), StageB = new(0.50f, 0.34f, 1f); public static bool StageMoves; public static int StageKind;
-    static readonly (Vector3 a, Vector3 b)[] lights = [(new(0.24f, 0.72f, 1f), new(0.50f, 0.32f, 1f)), (new(0.22f, 0.42f, 1f), new(1f, 0.20f, 0.30f)), (new(1f, 0.52f, 0.20f), new(0.90f, 0.20f, 0.36f)), (new(1f, 0.24f, 0.52f), new(1f, 0.58f, 0.18f)), (new(0.16f, 0.80f, 0.80f), new(0.26f, 0.38f, 1f)), (new(0.62f, 0.32f, 1f), new(1f, 0.26f, 0.56f))];
+    static readonly (Vector3 a, Vector3 b)[] lights = [(new(0.24f, 0.72f, 1f), new(0.50f, 0.32f, 1f)), (new(0.22f, 0.42f, 1f), new(1f, 0.20f, 0.30f)), (new(1f, 0.52f, 0.20f), new(0.90f, 0.20f, 0.36f)), (new(1f, 0.24f, 0.52f), new(1f, 0.58f, 0.18f)), (new(0.16f, 0.80f, 0.80f), new(0.26f, 0.38f, 1f)), (new(0.62f, 0.32f, 1f), new(1f, 0.26f, 0.56f)), (new(1f, 0.30f, 0.12f), new(1f, 0.66f, 0.16f))];
     public static Color Tone(Vector3 v) => new((byte)(v.X * 255), (byte)(v.Y * 255), (byte)(v.Z * 255), (byte)255);
     static void U2(Shader s, string n, Vector2 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec2);
     static void U3(Shader s, string n, Vector3 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec3);
@@ -204,7 +204,7 @@ static unsafe class Ui
         Pane(o, r, c, lit ? 0.42f + 0.12f * q : 0.10f); DrawRing(o, (r - 3) * U, (r - 1.5f) * U, 0, 360, 72, Blend(c, 0.28f)); Neon(o, r - 2.5f, lit ? 4.5f : 4, -90, -90 + 360 * Math.Clamp(f, 0, 1), c, lit ? 1.5f + 0.7f * q : 1);
         if (lit) for (int k = 0; k < 8; k++) { var d = Dir(k * 45) * 2.2f * U; Sign(kind, o + d, r * 0.56f * U, Blend(c, 0.10f)); } Sign(kind, o, r * 0.56f * U, lit ? Color.White : Blend(Paper, 0.55f)); Over(rdy ? key : on ? "" : (int)(f * 100) + "%", cx, cy + r + 4, rdy ? 17 : 14, Paper, 1);
     }
-    /// <summary>The sign of each car's ultimate. 0: snowflake, 1: police barrier, 2: charging forward, 3: car body up on springs, 4: grappling hook, 5: streams of air.</summary>
+    /// <summary>The sign of each car's ultimate. 0: snowflake, 1: police barrier, 2: charging forward, 3: car body up on springs, 4: grappling hook, 5: streams of air, 6: a flame over two tyre tracks.</summary>
     static void Sign(int kind, Vector2 o, float r, Color c)
     {
         if (kind == 1)
@@ -227,6 +227,11 @@ static unsafe class Ui
         {
             float w3 = MathF.Max(1.5f, r * 0.13f); Vector2 P(float a, float b) => o + new Vector2(a, b) * r; DrawRectangleRounded(new(P(-0.95f, -0.72f), new Vector2(1.9f, 0.40f) * r), 0.5f, 6, c); DrawRectangleRounded(new(P(-0.45f, -1.02f), new Vector2(0.85f, 0.42f) * r), 0.6f, 6, c);
             foreach (int s in new[] { -1, 1 }) { for (int k = 0; k < 5; k++) DrawLineEx(P(s * 0.58f + (k % 2 == 0 ? -0.2f : 0.2f), -0.28f + k * 0.17f), P(s * 0.58f + (k % 2 == 0 ? 0.2f : -0.2f), -0.28f + (k + 1) * 0.17f), w3, c); DrawCircleV(P(s * 0.58f, 0.78f), 0.24f * r, c); } return;
+        }
+        if (kind == 6)
+        {   // a flame, drawn as a fan around its belly, with a small one cut out of it
+            void Tongue(float s, float dy, Color q) { Vector2 P(float a, float b) => o + new Vector2(a * s, b * s + dy) * r; var l = new List<Vector2>(); void Arc(Vector2 a, Vector2 b, Vector2 c2, Vector2 d) { for (int k = 0; k < 12; k++) { float t = k / 12f, u = 1 - t; l.Add(a * u * u * u + b * 3 * u * u * t + c2 * 3 * u * t * t + d * t * t * t); } } Arc(P(0.10f, -1.05f), P(0.20f, -0.50f), P(0.74f, -0.30f), P(0.70f, 0.28f)); Arc(P(0.70f, 0.28f), P(0.66f, 0.72f), P(0.34f, 0.95f), P(0, 0.95f)); Arc(P(0, 0.95f), P(-0.40f, 0.95f), P(-0.72f, 0.66f), P(-0.70f, 0.22f)); Arc(P(-0.70f, 0.22f), P(-0.68f, -0.08f), P(-0.50f, -0.24f), P(-0.40f, -0.46f)); Arc(P(-0.40f, -0.46f), P(-0.32f, -0.20f), P(-0.22f, -0.12f), P(-0.10f, -0.10f)); Arc(P(-0.10f, -0.10f), P(0.02f, -0.40f), P(-0.04f, -0.75f), P(0.10f, -1.05f)); var mid = P(0, 0.35f); for (int k = 0; k < l.Count; k++) DrawTriangle(mid, l[(k + 1) % l.Count], l[k], q); }
+            Tongue(1, 0, c); return;
         }
         if (kind == 2) { float w2 = MathF.Max(2, r * 0.30f); for (int k = 0; k < 2; k++) foreach (int s in new[] { -1, 1 }) { var tip = o + new Vector2(-0.02f + k * 0.72f, 0) * r; DrawLineEx(tip + new Vector2(-0.58f, s * 0.66f) * r, tip, w2, c); DrawCircleV(tip, w2 / 2, c); } return; }
         float w = MathF.Max(1.5f, r * 0.13f); for (int k = 0; k < 6; k++) { float a = k * MathF.PI / 3 + MathF.PI / 2; Vector2 D(float t) => new(MathF.Cos(t), MathF.Sin(t)); DrawLineEx(o, o + D(a) * r, w, c); foreach (int s in new[] { -1, 1 }) { DrawLineEx(o + D(a) * r * 0.40f, o + D(a) * r * 0.40f + D(a + s * 0.9f) * r * 0.34f, w, c); DrawLineEx(o + D(a) * r * 0.68f, o + D(a) * r * 0.68f + D(a + s * 0.9f) * r * 0.24f, w, c); } }
