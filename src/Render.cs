@@ -10,7 +10,7 @@ public sealed unsafe partial class Render
     RenderTexture2D[] glow = [], tmp = []; RenderTexture2D quest; int gw, gh;
     public Camera3D Cam = new() { Up = Vector3.UnitY, FovY = 62, Projection = CameraProjection.Perspective, Position = new(-20, 12, 0) };
     public float LookYaw, LookPitch; public bool Looking;
-    float camYaw, shake, kick, time, boostAmt, emitNow = -1; int camFor = -1, camWas = -1; bool glowPass; public bool Showroom; Matrix4x4 mirror = Matrix4x4.Identity; readonly Random rng = new();
+    float camYaw, shake, kick, time, boostAmt, emitNow = -1; int camFor = -1, camWas = -1; bool glowPass; public bool Showroom, Middle; Matrix4x4 mirror = Matrix4x4.Identity; readonly Random rng = new();
     
 
     readonly float[] flash = new float[8], lastHp = new float[8]; public float Hurt, HitMark = 9; public readonly List<(int car, Vector3 p, float dmg, float age)> Numbers = new();
@@ -556,10 +556,11 @@ public sealed unsafe partial class Render
         (float z, int a)[] s = [(14, 212), (1, 212), (-3, 200), (-9, 110), (-20, 0)]; Rlgl.Begin(DrawMode.Quads);
         for (int i = 0; i + 1 < s.Length; i++) { void P(float x, int k) { Rlgl.Color4ub(9, 10, 17, (byte)s[k].a); Rlgl.Vertex3f(x, 0, s[k].z); } P(-45, i); P(45, i); P(45, i + 1); P(-45, i + 1); } Rlgl.End();
     }
+    float side; // where the camera looks: straight at the car, or past it where there is text on the left
     void ShowScene()
     {
         show.S = new Car { Alive = true, Hp = 100, Ammo = 45, Mines = 2, Rockets = 2, Kind = ShowKind, Steer = -0.7f }; show.Yaw = time * 0.22f + 0.6f; show.S.Yaw = show.Yaw; show.S.Aim = Drive.Aim(show.Yaw + MathF.Sin(time * 0.9f) * 0.8f); show.Pos = default;
-        for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; Cam.Position = new(0, 1.9f, 10.2f); Cam.Target = new(-0.95f, 0.22f, 0); Cam.FovY = 31;
+        for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; Cam.Position = new(0, 1.9f, 10.2f); side += ((Middle ? 0 : -0.95f) - side) * (glowPass ? 1 - MathF.Exp(-8 * GetFrameTime()) : 0); Cam.Target = new(side, 0.02f, 0); Cam.FovY = 31;
         Common(); Set(fxBatch, "time", time); BeginMode3D(Cam);
         if (!glowPass) { mirror = Matrix4x4.CreateScale(1, -1, 1); Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); mirror = Matrix4x4.Identity; Rlgl.EnableBackfaceCulling(); Rlgl.DisableDepthTest(); Floor(); Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthTest(); }
         Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask(); BeginBlendMode(BlendMode.Additive);

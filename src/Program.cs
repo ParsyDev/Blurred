@@ -47,9 +47,9 @@ static partial class Program
                 if (Has("--armed") && h1.W.Racers[0] is { } me0) { ref var c = ref me0.S; c.Ammo = 60; c.Nitro = 3; if (c.Rockets == 0) c.Rockets = 2; if (c.Mines == 0) c.Mines = 2; if (c.Shields == 0) c.Shields = 1; if (c.UltT <= 0) c.Ult = 1; if (c.Strips == 0) c.Strips = 1; if (c.Oils == 0) c.Oils = 1; if ((Arg("--do") ?? "").Contains("metal") && c.Metal < 2) c.Metal = 6; if ((Arg("--do") ?? "").Contains("blade")) c.Blades = 9; if ((Arg("--do") ?? "").Contains("hurt")) c.Hp = 18; if ((Arg("--do") ?? "").Contains("flat")) c.Flat = 9; }
             }
             if ((Arg("--do") ?? "").Contains("boom")) R.TestBoom(S?.V); Update(dt, auto, Arg("--do") ?? "");
-            bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
+            bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Middle = screen == Screen.Menu || inLobby && S!.Link == null; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
             { var nw = inLobby ? S!.Link == null ? "SOLO" : "LOBBY" : menuWords[screen == Screen.Join ? 2 : menuSel]; if (R.Showroom && nw != word) { word = nw; wordAge = 0; } }
-            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, 470); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
+            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, R.Middle ? 48 : 470); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
             if (shots.Count > 0 && Time >= shots[0]) { var img = LoadImageFromScreen(); ExportImage(img, Arg("--out") + shots[0].ToString("0.000") + ".png"); UnloadImage(img); shots.RemoveAt(0); }
             if (quit > 0 && Time > quit) break;
         }
@@ -163,7 +163,7 @@ static partial class Program
         float sw = SW, sh = SH; int hit = -1; bool was = editName, open = help; if (open) Clicked = false;
         Lean("BLURRED", 48, 44, 23, Paper);
         Cap("Driver", sw - 48 - 226 - 12, 36, Soft, 2); TextField(ref name, ref editName, sw - 48 - 226, 24, 226, c => c >= 32 && c < 256 && c != 127); if (was && !editName) SaveName();
-        Garage(64, sh - 382);
+        Garage();
         // The four ways to play, side by side.
         string[] over = [$"{Track.Cur.Def.Name}, 5 bots", "Invite friends by code", "Code or same wifi", "Draw your own track"], title = ["SOLO RACE", "HOST GAME", "JOIN GAME", "MAP MAKER"]; float gap = 10, first = 1.35f, w = (sw - 96 - gap * 3) / (3 + first), x = 48, y = sh - 184;
         for (int i = 0; i < 4; i++) { float tw = i == 0 ? w * first : w; if (Tile("main" + i, over[i], title[i], x, y, tw, 108, tiles[i], menuSel == i, out bool hot)) hit = i; if (hot && !open) menuSel = i; if (i == 0) MiniTrack(x + tw - 112, y + 16, 92, 62, menuSel == 0 ? Ink : Soft); x += tw + gap; }
@@ -177,25 +177,25 @@ static partial class Program
     static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click"];
     static readonly float[] statBar = new float[4];
     static readonly float[] pickIn = new float[6];
-    /// <summary>The car choice, straight on the picture: one sign for every car, the chosen one on a bright plate, its name in large letters, its values as ticks like on the speedometer, and its ultimate beside the car.</summary>
-    static void Garage(float x, float y)
+    /// <summary>The car choice: one dark strip across the whole screen with a sign for every car, then its name and values, and what it can do.</summary>
+    static void Garage()
     {
-        float dt = GetFrameTime(), sw = SW; int n = CarKind.All.Length; x = 48; y -= 104; var ca = Mix(Tone(StageA), Paper, 0.35f);
-        if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) { kind = (byte)((kind + d) % n); SaveName(); } }
-        const float cw = 62, ch = 68, cg = 6; float wide = n * cw + (n - 1) * cg; Cap("Choose your car", x, y, ca, 0, 20); float kx = x + wide - KeyW("W") - KeyW("S") - 4; Key("W", kx, y); Key("S", kx + KeyW("W") + 4, y); y += 32;
-        for (int i = 0; i < n; i++)
+        const float h = 100; float dt = GetFrameTime(), sw = SW, y0 = SH - 184 - 14 - h, x = 48; int n = CarKind.All.Length, was = kind; var hue = Mix(Tone(StageA), Paper, 0.30f); var grey = new Color(172, 178, 198, 255); Rect(0, y0, sw, h, new(8, 9, 14, 190));
+        if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) kind = (byte)((kind + d) % n); }
+        bool slim = sw < 1240; float cw = slim ? 52 : 58, tp = slim ? 4 : 5; for (int i = 0; i < n; i++)
         {
-            float bx = x + i * (cw + cg); bool o = Zone(bx, y, cw, ch); if (o && Clicked && i != kind) { kind = (byte)i; SaveName(); } float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-16 * dt));
-            Card(bx, y - 4 * a, cw, ch, ca, MathF.Max(a * 0.8f, o ? 0.3f : 0), a); UltSign(i, bx + cw / 2, y + ch / 2 - 4 * a, 21 + 2 * a, Mix(o ? Paper : new(198, 203, 218, 255), Ink, a));
+            float bx = x + i * cw; bool o = Zone(bx, y0, cw, h); if (o && Clicked) kind = (byte)i; float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-18 * dt));
+            if (a > 0.02f) Rect(bx, y0 + h * (1 - a), cw, h * a, hue); UltSign(i, bx + cw / 2, y0 + h / 2, 17.5f + 2.5f * a, Mix(o ? Paper : grey, Ink, a));
         }
-        y += ch + 40; Lean(CarKind.All[kind].Name.ToUpperInvariant(), x, y, 46, Paper); y += 20;
-        var k = CarKind.All[kind]; y += 16; var bars = new (string name, float v)[] { ("Speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
+        if (kind != was) SaveName(); T("Choose your car", x, y0 - 30, 19, Paper); float kx = x + W("Choose your car", 19) + 12; Key("W", kx, y0 - 31); Key("S", kx + KeyW("W") + 4, y0 - 31);
+        var k = CarKind.All[kind]; x += n * cw + (slim ? 24 : 40); Lean(k.Name.ToUpperInvariant(), x, y0 + 27, 30, Paper);
+        var bars = new (string name, float v)[] { ("Speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
         for (int i = 0; i < 4; i++)
         {
-            float want = Math.Clamp(bars[i].v, 0.08f, 1); statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * dt)); Cap(bars[i].name, x, y, Soft, 0, 15); const int ticks = 30; int on = Math.Max(1, (int)MathF.Round(statBar[i] * ticks));
-            for (int t = 0; t < ticks; t++) { bool big = t % 5 == 4 || t == 0; float th = big ? 11 : 7; DrawLineEx(new Vector2(x + 112 + t * 6, y + 13 - th) * U, new Vector2(x + 112 + t * 6, y + 13) * U, 2 * U, t < on ? Paper : new Color(255, 255, 255, 44)); } y += 22;
+            float want = Math.Clamp(bars[i].v, 0.08f, 1), bx = x + i / 2 * (slim ? 196 : 226), by = y0 + 50 + i % 2 * 22, lab = i < 2 ? 92 : 68; statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * dt)); const int ticks = 20; int on = Math.Max(1, (int)MathF.Round(statBar[i] * ticks)); T(bars[i].name, bx, by, 16, grey);
+            for (int t = 0; t < ticks; t++) { float th = t % 5 == 4 || t == 0 ? 11 : 7; DrawLineEx(new Vector2(bx + lab + t * tp, by + 15 - th) * U, new Vector2(bx + lab + t * tp, by + 15) * U, 2 * U, t < on ? Paper : new Color(255, 255, 255, 46)); }
         }
-        float ux = sw - 48, uy = SH - 322; UltIcon(kind, ux - 32, uy, 30, 1, true, ""); Lean(k.UltName, ux, uy + 54, 19, Paper, 2); T(ultText[kind], ux, uy + 68, 17, Mix(Soft, Paper, 0.45f), 2); T(traits[kind], ux, uy + 92, 17, ca, 2);
+        if (sw < 1080) return; float rx = sw - 48; Lean(k.UltName, rx, y0 + 27, 19, hue, 2); T(ultText[kind], rx, y0 + 50, 16, Paper, 2); T(traits[kind], rx, y0 + 72, 16, grey, 2);
     }
     /// <summary>All keys on one page, so that the front page stays empty.</summary>
     static void Controls()
@@ -230,11 +230,11 @@ static partial class Program
     static void SaveName() { name = Session.Clean(name); try { File.WriteAllText(NameFile, name + "\n" + kind + "\n" + (int)MathF.Round(Audio.Volume * 100) + "\n" + (R.First ? 1 : 0) + "\n" + (int)MathF.Round(Music.Volume * 100)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     static void JoinUi()
     {
-        float y = SH - 470; Lean("BLURRED", 48, 44, 23, Paper); Card(48, y, 440, 388, Steel); Lean("WITH A CODE", 72, y + 38, 22, Paper); T("Copy your friend's invite code, then press the button.", 72, y + 60, 17, Soft);
-        if (Button("Paste invite code", 72, y + 88, 392, 56, true, 1) || IsKeyDown(KeyboardKey.LeftControl) && IsKeyPressed(KeyboardKey.V))
+        float y = SH - 470; Lean("BLURRED", 48, 44, 23, Paper); Lean("WITH A CODE", 48, y + 38, 22, Paper); T("Copy your friend's invite code, then press the button.", 48, y + 60, 17, Soft);
+        if (Button("Paste invite code", 48, y + 88, 392, 56, true, 1) || IsKeyDown(KeyboardKey.LeftControl) && IsKeyPressed(KeyboardKey.V))
         { var c = Code.Parse(GetClipboardText_()); if (c is { Reply: false } ok) { Join(ok); return; } Note(c == null ? "No valid invite code in your clipboard" : "That is a reply code, it goes to the host"); }
-        Lean("SAME WIFI", 72, y + 182, 22, Paper); float ly = y + 206; foreach (var (ep, g) in lan!.Found.Take(4)) { if (Button($"{g.name}   {g.players}/8", 72, ly, 392, 38)) { Set(new ClientSession(name, [ep], g.key), Screen.Game); return; } ly += 43; }
-        if (lan.Found.Count == 0) T("Looking for games" + new string('.', (int)(Time * 2) % 4), 72, ly, 18, Soft); if (Button("Back", 48, SH - 70, 150, 42)) { screen = Screen.Menu; lan.Dispose(); lan = null; }
+        Lean("SAME WIFI", 48, y + 182, 22, Paper); float ly = y + 206; foreach (var (ep, g) in lan!.Found.Take(4)) { if (Button($"{g.name}   {g.players}/8", 48, ly, 392, 38)) { Set(new ClientSession(name, [ep], g.key), Screen.Game); return; } ly += 43; }
+        if (lan.Found.Count == 0) T("Looking for games" + new string('.', (int)(Time * 2) % 4), 48, ly, 18, Soft); Key("ESC", 48, SH - 50); bool bo = Zone(40, SH - 58, 130, 36); T("BACK", 48 + KeyW("ESC") + 9, SH - 48, 18, bo ? Accent : Paper); if (bo && Clicked) { screen = Screen.Menu; lan.Dispose(); lan = null; }
     }
 
     static void Game(float dt)
@@ -344,7 +344,7 @@ static partial class Program
                 T(h.Link!.StunDone && h.Link.Public == null ? "No internet address found: home network only" : h.Link.StrictNat ? "Your router is strict. If joining fails, let a friend host." : "You only need a reply code if a friend can't connect", sw - 48, 74, 16, h.Link.StrictNat ? Paper : Soft, 2);
             }
         }
-        Garage(64, sh - 382);
+        Garage();
         const float gap = 10, th = 108; float ty = sh - 184, all = sw - 96 - gap * 4, mw = all * 0.35f, nw = all * 0.10f, tx = 48; int ti = Math.Max(0, tracks.FindIndex(t => t.Name == Track.Cur.Def.Name)), bots = h?.W.All.Count(r => r.Bot) ?? 0;
         void Pick(int d) { chosen = tracks[((ti + d) % tracks.Count + tracks.Count) % tracks.Count]; h!.W.SetTrack(chosen); }
         Choice("Map", Track.Cur.Def.Name.ToUpperInvariant(), tx, ty, mw, th, h == null ? null : Pick); MiniTrack(tx + mw - 214, ty + 16, 110, 76, Paper); tx += mw + gap;
