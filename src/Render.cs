@@ -687,11 +687,11 @@ public sealed unsafe partial class Render
         });
         if (v.Ices.Any(q => q.Fire))
         {   // the burning road behind the motorcycle
-            float Hold(Ice q) => MathF.Min(1, q.Age * 6) * MathF.Min(1, (q.Lasts - q.Age) / 1.2f); bool Seen(Ice q) => q.Fire && Hold(q) > 0 && Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) < 190;
-            Batch(10, () => { foreach (var q in v.Ices) if (Seen(q)) { var sf = Track.Fold(q.Pos); float g = 3.6f; Quad(sf.Pos + sf.Up * 0.06f, sf.Dir(Vector2.UnitX) * g, sf.Dir(Vector2.UnitY) * g, A(new(255, 96, 24, 255), Hold(q) * (glowPass ? 0.10f : 0.34f))); } });
+            float Hold(Ice q) => MathF.Min(1, q.Age * 6) * MathF.Min(1, (q.Lasts - q.Age) / 1.2f); var look = Vector3.Normalize(Cam.Target - Cam.Position); var burning = new List<(Ice q, Surf sf, float far)>(); foreach (var q in v.Ices) if (q.Fire && Hold(q) > 0 && Vector2.Distance(q.Pos, new(Cam.Position.X, Cam.Position.Z)) is var far and < 190) { var sf = Track.Fold(q.Pos); if (Vector3.Dot(sf.Pos - Cam.Position, look) > -4) burning.Add((q, sf, far)); } // only what is in the picture
+            Batch(10, () => { foreach (var (q, sf, _) in burning) { float g = 3.6f; Quad(sf.Pos + sf.Up * 0.06f, sf.Dir(Vector2.UnitX) * g, sf.Dir(Vector2.UnitY) * g, A(new(255, 96, 24, 255), Hold(q) * (glowPass ? 0.10f : 0.34f))); } });
             Batch(12, () =>
             {
-                foreach (var q in v.Ices) if (Seen(q)) { var sf = Track.Fold(q.Pos); float h = Hold(q); for (int k = 0; k < 4; k++) { float z = q.Id * 2.4f + k * 1.9f; var p = sf.Pos + sf.Dir(new(MathF.Cos(z), MathF.Sin(z))) * (0.25f + 0.42f * k); var side = Vector3.Normalize(Vector3.Cross(p - Cam.Position, sf.Up)); float hi = (1.15f + 0.55f * MathF.Abs(MathF.Sin(z * 3.7f))) * (0.35f + 0.65f * h), wi = 0.95f; var c = new Color((byte)((q.Id * 37 + k * 91) % 256), (byte)255, (byte)255, (byte)(255 * h * (glowPass ? 0.30f : 0.85f))); Rlgl.CheckRenderBatchLimit(4); Vtx(p - side * wi, 0, 0, c); Vtx(p + side * wi, 1, 0, c); Vtx(p + side * wi + sf.Up * hi * 1.5f, 1, 1, c); Vtx(p - side * wi + sf.Up * hi * 1.5f, 0, 1, c); } }
+                foreach (var (q, sf, far) in burning) { float h = Hold(q); for (int k = 0; k < (glowPass || far > 70 ? 2 : 4); k++) { float z = q.Id * 2.4f + k * 1.9f; var p = sf.Pos + sf.Dir(new(MathF.Cos(z), MathF.Sin(z))) * (0.25f + 0.42f * k); var side = Vector3.Normalize(Vector3.Cross(p - Cam.Position, sf.Up)); float hi = (1.15f + 0.55f * MathF.Abs(MathF.Sin(z * 3.7f))) * (0.35f + 0.65f * h), wi = 0.95f; var c = new Color((byte)((q.Id * 37 + k * 91) % 256), (byte)255, (byte)255, (byte)(255 * h * (glowPass ? 0.30f : 0.85f))); Rlgl.CheckRenderBatchLimit(4); Vtx(p - side * wi, 0, 0, c); Vtx(p + side * wi, 1, 0, c); Vtx(p + side * wi + sf.Up * hi * 1.5f, 1, 1, c); Vtx(p - side * wi + sf.Up * hi * 1.5f, 0, 1, c); } }
             });
         }
         LampGlow(right, up);
