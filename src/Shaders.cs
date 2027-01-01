@@ -32,11 +32,12 @@ static class Shaders
         vec3 dynLight(vec3 p, vec3 n) { vec3 s = vec3(0);
             for (int i = 0; i < 4; i++) { if (fires[i].w <= 0.0) continue; vec3 d = fires[i].xyz - p; float l2 = dot(d, d); s += fireCol[i] * fires[i].w * max(dot(n, d / sqrt(l2 + 0.01)) * 0.75 + 0.25, 0.0) / (1.0 + l2 * 0.10) * smoothstep(1400.0, 200.0, l2); }
             for (int i = 0; i < 3; i++) { if (beams[i].w <= 0.0) continue; vec3 d = p - beams[i].xyz; float z = dot(d, beamDir[i]); if (z < 0.3 || z > 62.0) continue; float a = length(d - beamDir[i] * z) / (z + 1.5); s += vec3(1.0, 0.90, 0.74) * beams[i].w * smoothstep(0.46, 0.04, a) * (max(dot(n, -normalize(d)), 0.0) * 0.8 + 0.28) * smoothstep(62.0, 6.0, z) * smoothstep(0.3, 4.0, z); } return s; }
+        uniform vec3 accent2;
         // Evening haze in the city: everything fades with distance, tall towers stand out of it a little.
         float haze(float dist, float y, float fog) { if (theme < 2) return (1.0 - exp(-pow(dist / (430.0 * fog), 1.5))) * mix(1.0, 0.80, smoothstep(10.0, 90.0, y)); if (theme != 4) return smoothstep(110.0 * fog, 520.0 * fog, dist); return (1.0 - exp(-pow(dist / (330.0 * fog), 1.35))) * mix(1.0, 0.72, smoothstep(15.0, 110.0, y)); }
         vec3 sky(vec3 d) {
             float y = max(d.y, 0.0); vec3 c = mix(horizon(), zenith(), pow(y, 0.55)); if (d.y < 0.0) c = mix(horizon(), horizon() * 0.35, min(1.0, -d.y * 5.0));
-            if (theme == 9) { float a = smoothstep(0.17, 0.0, abs(d.y - 0.62 - d.x * 0.1)) + 0.9 * smoothstep(0.10, 0.0, abs(d.y - 0.27)) * step(0.0, d.z) + 0.8 * smoothstep(0.17, 0.0, abs(d.x + 0.55)) * step(0.1, d.y); return c + a * vec3(1.35); }
+            if (theme == 9) { float a = smoothstep(0.17, 0.0, abs(d.y - 0.62 - d.x * 0.1)) + 0.9 * smoothstep(0.10, 0.0, abs(d.y - 0.27)) * step(0.0, d.z) ; vec3 w = a * vec3(1.35); w += accent2 * smoothstep(0.30, 0.0, abs(d.x + 0.60)) * smoothstep(-0.05, 0.15, d.y) * 1.5 + accent * smoothstep(0.26, 0.0, abs(d.x - 0.66)) * smoothstep(-0.05, 0.15, d.y) * 1.3; return c + w; }
             float s = max(dot(d, SUN), 0.0); return c + sunCol() * (pow(s, 900.0) * 4.0 + pow(s, 24.0) * 0.22);
         }
         """;
@@ -266,6 +267,7 @@ static class Shaders
             if (steel > 0.0 && part != 3 && part < 5) { float k = steel * (1.0 - glass * 0.6); c = mix(c, vec3(0.80, 0.83, 0.88), k); gloss = mix(gloss, 0.80, k); metal = mix(metal, 1.0, k); spec = mix(spec, 220.0, k); shine = mix(shine, 1.4, k); top = mix(top, 1.0, k); n = normalize(nor); nv = max(dot(n, v), 0.0); emission += k * pow(max(0.0, 1.0 - abs(lp.x - mod(time * 3.2, 7.0) + 3.5 - lp.y * 0.6) * 3.0), 2.0) * vec3(0.55, 0.6, 0.7); glow = k * 0.30 * pow(1.0 - nv, 2.0); } // solid metal with a gleam running over it
             if (glowPass > 0.5) { vec3 g = part == 5 || part == 6 ? emission * glow : part == 8 ? c * glow : mix(vec3(0.4, 0.8, 1.0), tint, 0.5) * glow; o = vec4(max(g, vec3(0.30, 0.13, 0.07) * flash), 1); return; }
             float f = gloss + top * (1 - gloss) * pow(1 - nv, 5.0), sh = shade(pos, n * 1.7), sun = max(dot(n, SUN), 0.0) * sh, s = sh * pow(max(dot(n, normalize(v + SUN)), 0.0), spec); vec3 R = refl(n, v);
+            vec3 dn = fwidth(nor); float rough = dot(dn, dn); s *= 1.0 / (1.0 + rough * 30.0); R = mix(R, min(R, vec3(1.1)), clamp(rough * 12.0, 0.0, 1.0)); // thin trims must not sparkle
             vec3 r = c * (ambient() * (0.9 + 0.3 * n.y) + sunCol() * sun * 0.75 + (theme == 4 ? lampLight(pos, n) * 0.55 : vec3(0)) + dynLight(pos, n) * 0.30) * (1 - metal * 0.6) + R * mix(vec3(1), c * 1.3, metal) * f + sunCol() * s * (gloss * 5.0 + 0.2) * shine + (theme == 4 && part != 3 ? lampGleam(pos, n, v) * min(1.0, gloss * 5.0) * shine : vec3(0)) + emission; r = mix(r, r * 1.5 + vec3(0.42, 0.20, 0.13) * (0.35 + 0.65 * pow(1.0 - max(dot(n, v), 0.0), 2.0)), flash); if (theme == 4) { vec3 d = normalize(pos - eye); r = mix(r, sky(normalize(vec3(d.x, max(d.y, 0.0) * 0.3, d.z))), haze(distance(pos, eye), pos.y, 1.0)); } o = vec4(r, 1);
         }
         """;
@@ -442,11 +444,33 @@ static class Shaders
         in vec4 fragColor; out vec4 o; uniform vec2 size; void main() { vec2 c = gl_FragCoord.xy, q = mat2(0.707, -0.707, 0.707, 0.707) * c / (size.y / 52.0); float g = clamp(1.05 - c.y / size.y * 1.15 + 0.35 * (c.x / size.x - 0.5), 0.0, 1.0), d = length(fract(q) - 0.5), r = g * 0.62;
             o = vec4(fragColor.rgb, (1.0 - smoothstep(r - 0.05, r + 0.05, d)) * step(0.02, g)); }
         """;
+    /// <summary>The studio behind the menu: two coloured lights on a dark wall, soft beams from above and their shine on the floor.</summary>
+    public const string Stage = """
+        #version 330
+        out vec4 o; uniform vec2 size; uniform float time; uniform vec3 a; uniform vec3 b;
+        float h(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))); }
+        float pool(vec2 p, vec2 c, vec2 r) { vec2 q = (p - c) / r; return exp(-dot(q, q)); }
+        void main() { vec2 u = gl_FragCoord.xy / size, p = vec2((u.x - 0.5) * size.x / size.y, u.y); float s = sin(time * 0.23) * 0.06, t = cos(time * 0.17) * 0.05, H = 0.585;
+            vec3 c = mix(vec3(0.020, 0.021, 0.036), vec3(0.030, 0.032, 0.054), u.y); float wall = smoothstep(H - 0.16, H + 0.10, u.y);
+            c += wall * (a * pool(p, vec2(0.52 + s, 0.70), vec2(0.62, 0.34)) * 0.42 + b * pool(p, vec2(-0.55 + t, 0.78), vec2(0.66, 0.36)) * 0.36);
+            for (int i = 0; i < 4; i++) { float k = float(i), x = -0.75 + k * 0.5 + 0.05 * sin(time * 0.2 + k * 2.0), d = p.x - x - (1.08 - p.y) * (0.20 * sin(time * 0.13 + k * 1.7)), w = 0.035 + (1.08 - p.y) * 0.17; c += mix(b, a, k / 3.0) * exp(-d * d / (w * w)) * 0.10 * smoothstep(0.35, 1.0, p.y); }
+            c += (1.0 - wall) * (a * pool(p, vec2(0.45 + s, 0.50), vec2(0.60, 0.20)) * 0.55 + b * pool(p, vec2(-0.50 + t, 0.46), vec2(0.60, 0.18)) * 0.40);
+            c *= 1.0 - 0.45 * smoothstep(0.35, 1.05, length((u - 0.5) * vec2(1.1, 1.0)) * 1.3); o = vec4(c + (h(gl_FragCoord.xy) - 0.5) / 255.0, 1); }
+        """;
+    /// <summary>A card of dark glass with a coloured rim. lit 1: it glows in its colour. solid 1: it is filled with it.</summary>
+    public const string Card = """
+        #version 330
+        out vec4 o; uniform vec2 mid; uniform vec2 dim; uniform vec3 tint; uniform float lit; uniform float solid; uniform float k; uniform float round; uniform float fade;
+        void main() { vec2 p = gl_FragCoord.xy - mid, q = abs(p) - dim + round; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round, in1 = smoothstep(0.6, -0.6, d), y = p.y / dim.y * 0.5 + 0.5, x = p.x / dim.x * 0.5 + 0.5;
+            vec3 c = mix(vec3(0.040, 0.044, 0.068), tint, 0.045 + 0.030 * y + lit * (0.10 + 0.20 * y + 0.12 * (1.0 - x))); c += tint * exp(d / (11.0 * k)) * (0.05 + 0.34 * lit); c = mix(c, mix(tint * 0.80, mix(tint, vec3(1), 0.18), y), solid);
+            float rim = smoothstep(1.5 * k, 0.3 * k, abs(d + 1.0 * k)) * mix(0.18 + 0.16 * y, 1.0, max(lit, solid)); c = mix(c, mix(tint, vec3(1), 0.30 * max(lit, solid)), rim);
+            float halo = exp(-max(d, 0.0) / (7.0 * k)) * smoothstep(26.0 * k, 8.0 * k, d) * 0.42 * lit, al = mix(0.80, 0.90, lit); al = mix(mix(al, 1.0, solid), 1.0, rim * 0.6) * in1; float all = max(al, halo * (1.0 - in1)); o = vec4(mix(tint, c, in1), all * fade); }
+        """;
     /// <summary>The oversized menu word and its backdrop: one flat colour with a fine, regular dot screen punched in.</summary>
     public const string WordDots = """
         #version 330
-        in vec2 fragTexCoord; in vec4 fragColor; out vec4 o; uniform sampler2D texture0; uniform float cell; uniform float hole;
-        void main() { vec2 q = fract(gl_FragCoord.xy / cell) - 0.5; float d = smoothstep(0.20 - 0.9 / cell, 0.20 + 0.9 / cell, length(q)); o = vec4(fragColor.rgb, texture(texture0, fragTexCoord).a * fragColor.a * mix(hole, 1.0, d)); }
+        in vec2 fragTexCoord; in vec4 fragColor; out vec4 o; uniform sampler2D texture0; uniform float cell; uniform float hole; uniform vec3 a; uniform vec3 b;
+        void main() { vec2 q = fract(gl_FragCoord.xy / cell) - 0.5; float u = fragTexCoord.x, v = fragTexCoord.y; float d = smoothstep(0.20 - 0.9 / cell, 0.20 + 0.9 / cell, length(q)); vec3 c = mix(mix(b, a, smoothstep(0.1, 0.9, u)), vec3(1), 0.34 + 0.30 * v); o = vec4(c, texture(texture0, fragTexCoord).a * fragColor.a * mix(hole, 1.0, d) * mix(0.30, 1.0, smoothstep(0.05, 0.75, v))); }
         """;
     public const string TextFill = """
         #version 330

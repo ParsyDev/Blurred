@@ -6,11 +6,29 @@ namespace Blurred;
 /// <summary>Dark and quiet: straight charcoal panels, heavy upright headings, narrow plain text and a single accent colour. Only the race place keeps its slant and its gold.</summary>
 static unsafe class Ui
 {
-    public static Font Font, Fat; static Shader fill, dots; public static float U = 1, Time; public static bool OverUi, Clicked;
+    public static Font Font, Fat; static Shader fill, dots, stage, card; public static float U = 1, Time; public static bool OverUi, Clicked;
     public static readonly Color Ink = new(14, 13, 20, 255), Panel = new(14, 13, 20, 235), Paper = new(255, 255, 255, 255), Red = new(255, 74, 88, 255), Soft = new(150, 156, 174, 255), Steel = new(158, 176, 200, 255), Slate = new(40, 43, 54, 255), Night = new(17, 18, 24, 255), GoldLo = new(244, 120, 16, 255), GoldHi = new(255, 232, 96, 255);
     public static readonly Color Accent = new(104, 208, 255, 255);
     public static Color Mix(Color a, Color b, float t) => new((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t), (byte)255);
-    /// <summary>Straight panel, the basic shape of this UI.</summary>
+    /// <summary>The two lights of the menu studio. Each car has its own pair.</summary>
+    public static Vector3 StageA = new(0.28f, 0.74f, 1f), StageB = new(0.50f, 0.34f, 1f); public static bool StageMoves; public static int StageKind;
+    static readonly (Vector3 a, Vector3 b)[] lights = [(new(0.24f, 0.72f, 1f), new(0.50f, 0.32f, 1f)), (new(0.22f, 0.42f, 1f), new(1f, 0.20f, 0.30f)), (new(1f, 0.52f, 0.20f), new(0.90f, 0.20f, 0.36f)), (new(1f, 0.24f, 0.52f), new(1f, 0.58f, 0.18f)), (new(0.16f, 0.80f, 0.80f), new(0.26f, 0.38f, 1f)), (new(0.62f, 0.32f, 1f), new(1f, 0.26f, 0.56f))];
+    public static Color Tone(Vector3 v) => new((byte)(v.X * 255), (byte)(v.Y * 255), (byte)(v.Z * 255), (byte)255);
+    static void U2(Shader s, string n, Vector2 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec2);
+    static void U3(Shader s, string n, Vector3 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec3);
+    static void U1(Shader s, string n, float v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Float);
+    /// <summary>Dark glass with a coloured rim, the basic shape of this UI. lit makes it glow, solid fills it with the colour.</summary>
+    public static void Card(float x, float y, float w, float h, Color c, float lit = 0, float solid = 0, float round = 9)
+    {
+        float pad = lit > 0.01f ? 28 : 2, H = GetScreenHeight(); BeginShaderMode(card); U2(card, "mid", new((x + w / 2) * U, H - (y + h / 2) * U)); U2(card, "dim", new Vector2(w, h) / 2 * U); U3(card, "tint", new Vector3(c.R, c.G, c.B) / 255); U1(card, "lit", lit); U1(card, "solid", solid); U1(card, "k", U); U1(card, "round", MathF.Min(round, h / 2) * U); U1(card, "fade", c.A / 255f);
+        DrawRectangleRec(new((x - pad) * U, (y - pad) * U, (w + 2 * pad) * U, (h + 2 * pad) * U), Color.White); EndShaderMode(); if (solid > 0.5f) Plates.Add(new Vector4(x + w / 2, y + h / 2, w / 2, h / 2) * U);
+    }
+    /// <summary>A thin bar that shines towards its end.</summary>
+    public static void Bar(float x, float y, float w, float h, float f, Color a, Color b)
+    {
+        DrawRectangleRounded(new(x * U, y * U, w * U, h * U), 1, 8, new Color(255, 255, 255, 22)); float l = MathF.Max(h, w * f); DrawCircleV(new Vector2(x + h / 2, y + h / 2) * U, h / 2 * U, a); DrawRectangleGradientEx(new((x + h / 2) * U, y * U, (l - h) * U, h * U), a, a, b, b); DrawCircleV(new Vector2(x + l - h / 2, y + h / 2) * U, h / 2 * U, b);
+    }
+    /// <summary>Straight panel.</summary>
     public static void Skew(float x, float y, float w, float h, Color c, float _ = 0) => Rect(x, y, w, h, c);
     /// <summary>A picture in a plain panel, left and right swapped like in a real mirror.</summary>
     public static void Glass(Texture2D t, float x, float y, float w, float h, float k)
@@ -31,8 +49,8 @@ static unsafe class Ui
         {
             string key = id + i; hover.TryGetValue(key, out float a); a += ((i == sel ? 1 : 0) - a) * (1 - MathF.Exp(-18 * GetFrameTime())); hover[key] = a; float h = large * 1.3f, w = 380;
             if (Zone(x, y, w, h)) { sel = i; if (Clicked) hit = i; }
-            Rect(x, y, w, h, Blend(Slate, 0.55f)); if (a > 0.02f) Rect(x, y, w * (0.25f + 0.75f * a), h, new(255, 255, 255, (int)(a * 255)));
-            Lean(items[i], x + 20, y + h / 2, small, Mix(Paper, Ink, Math.Clamp(a * 1.6f, 0, 1))); y += h + 6;
+            Card(x, y, w, h, Accent, a);
+            Lean(items[i], x + 20 + 8 * a, y + h / 2, small, Mix(Steel, Paper, 0.4f + 0.6f * a)); y += h + 6;
         }
         return hit;
     }
@@ -43,7 +61,7 @@ static unsafe class Ui
     {
         string dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts); var ch = Enumerable.Range(32, 224).ToArray();
         Font L(string n, int z) { var f = Path.Combine(dir, n); var r = File.Exists(f) ? LoadFontEx(f, z, ch, ch.Length) : GetFontDefault(); GenTextureMipmaps(ref r.Texture); SetTextureFilter(r.Texture, TextureFilter.Trilinear); return r; }
-        Font = L("bahnschrift.ttf", 64); Fat = L("ariblk.ttf", 160); fill = LoadShaderFromMemory(null!, Shaders.TextFill); dots = LoadShaderFromMemory(null!, Shaders.WordDots);
+        Font = L("bahnschrift.ttf", 64); Fat = L("ariblk.ttf", 160); fill = LoadShaderFromMemory(null!, Shaders.TextFill); dots = LoadShaderFromMemory(null!, Shaders.WordDots); stage = LoadShaderFromMemory(null!, Shaders.Stage); card = LoadShaderFromMemory(null!, Shaders.Card);
         var huge = LoadFontEx(Path.Combine(dir, "ariblk.ttf"), 480, "SOLHTJINBUDY".Select(c => (int)c).ToArray(), 12); if (huge.Texture.Id == 0 || huge.Texture.Id == GetFontDefault().Texture.Id) huge = Fat; SetTextureFilter(huge.Texture, TextureFilter.Bilinear);
         foreach (var w in new[] { "SOLO", "HOST", "JOIN", "BUILD", "LOBBY" })
         {
@@ -52,7 +70,7 @@ static unsafe class Ui
             SetTextureFilter(full.Texture, TextureFilter.Bilinear); words[w] = full;
         }
     }
-    public static bool Ok => new[] { fill, dots }.All(s => s.Id != 0 && s.Id != Rlgl.GetShaderIdDefault());
+    public static bool Ok => new[] { fill, dots, stage, card }.All(s => s.Id != 0 && s.Id != Rlgl.GetShaderIdDefault());
     public static float W(string s, float z) => MeasureTextEx(Font, s, z * U, 0).X / U * Narrow;
     /// <summary>Narrow plain text. y is the top edge.</summary>
     public static void T(string s, float x, float y, float z, Color c, int align = 0)
@@ -131,14 +149,14 @@ static unsafe class Ui
     public static void Frame(float x, float y, float w, float h, float t, Color c) => DrawRectangleLinesEx(new(x * U, y * U, w * U, h * U), t * U, c);
     static void RR(float x, float y, float w, float h, float r, Color c) { Mark(x, y, w, h, c); DrawRectangleRounded(new(x * U, y * U, w * U, h * U), Math.Clamp(2 * r / MathF.Min(w, h), 0, 1), 10, c); }
     public static bool Over(float x, float y, float w, float h) { var m = Mouse; return m.X >= x && m.X < x + w && m.Y >= y && m.Y < y + h; }
-    public static void Box(float x, float y, float w, float h, float _ = 0) { Skew(x, y, w, h, Panel, 0.05f); OverUi |= Over(x, y, w, h); }
+    public static void Box(float x, float y, float w, float h, float _ = 0) { Card(x, y, w, h, Accent, 0, 0, 12); OverUi |= Over(x, y, w, h); }
     /// <summary>style 0 normal, 1 main action (accent), 2 leave or cancel.</summary>
     public static void Row(float x, float y, float w, float h, Color tick, bool mine) { Skew(x, y, w, h, mine ? Paper : Panel); Skew(x + w, y, 5, h, tick); }
     public static bool Button(string s, float x, float y, float w, float h, bool on = true, int style = 0)
     {
         bool o = on && Over(x, y, w, h); OverUi |= Over(x, y, w, h); bool hit = o && Clicked; string id = s + (int)x + (int)y; hover.TryGetValue(id, out float a); a += ((o ? 1 : 0) - a) * (1 - MathF.Exp(-20 * GetFrameTime())); hover[id] = a; 
         Color bg = !on ? new(30, 32, 40, 255) : style == 1 ? Mix(Accent, Paper, a) : style == 2 ? Mix(Slate, Red, a) : Mix(Slate, Paper, a), fg = !on ? new(96, 100, 116, 255) : style == 1 ? Ink : style == 2 ? Paper : Mix(Paper, Ink, a);
-        Rect(x, y, w, h, bg); float z = MathF.Min(h * 0.58f, 30); s = s.ToUpperInvariant(); if (style == 1) { z = MathF.Min(h * 0.42f, 28); while (FatW(s, z) > w - 24 && z > 7) z -= 0.5f; Lean(s, x + w / 2, y + h / 2, z, fg, 1); } else { while (W(s, z) > w - 14 && z > 7) z -= 0.5f; T(s, x + w / 2, y + h / 2 - z * 0.5f, z, fg, 1); } return hit;
+        if (style == 1 && on) Card(x, y, w, h, bg, 0.7f + 0.3f * a, 1, 9); else Card(x, y, w, h, style == 2 ? Mix(Steel, Red, a) : on ? Mix(Steel, Accent, a) : Slate, on ? a : 0, 0, MathF.Min(9, h * 0.2f)); if (style != 1) fg = on ? Paper : new(96, 100, 116, 255); float z = MathF.Min(h * 0.58f, 30); s = s.ToUpperInvariant(); if (style == 1) { z = MathF.Min(h * 0.42f, 28); while (FatW(s, z) > w - 24 && z > 7) z -= 0.5f; Lean(s, x + w / 2, y + h / 2, z, fg, 1); } else { while (W(s, z) > w - 14 && z > 7) z -= 0.5f; T(s, x + w / 2, y + h / 2 - z * 0.5f, z, fg, 1); } return hit;
     }
     public static void Bar(float x, float y, float w, float h, float f, Color c)
     {
@@ -146,28 +164,29 @@ static unsafe class Ui
     }
     public static float Tag(string label, string val, float x, float y, float h, Color bg)
     { float lw = FatW(label, h * 0.42f) + 24, vw = FatW(val, h * 0.72f) + 26; Skew(x, y, lw + vw, h, Panel); Lean(label, x + 12, y + h / 2, h * 0.42f, Soft); Lean(val, x + lw + 5, y + h / 2, h * 0.72f, bg); return lw + vw; }
-    public static void Key(string k, float x, float y) { float w = KeyW(k); RR(x, y, w, 22, 4, Paper); T(k, x + w / 2, y + 3.5f, 15, Ink, 1); }
+    public static void Key(string k, float x, float y) { float w = KeyW(k); Card(x, y, w, 22, Steel, 0.25f, 0, 5); T(k, x + w / 2, y + 3.5f, 15, Paper, 1); }
     public static float KeyW(string k) => MathF.Max(24, W(k, 15) + 14);
 
     /// <summary>Menu backdrop: charcoal with one huge dotted word behind the car.</summary>
     public static void Wall(string lit, float age, float left = 48)
     {
-        float sw = GetScreenWidth(), sh = GetScreenHeight(), e = 1 - MathF.Exp(-10 * age); ClearBackground(Night); DrawRectangleGradientV(0, 0, (int)sw, (int)(sh * 0.60f), new Color(26, 28, 35, 255), new Color(46, 49, 60, 255));
+        float sw = GetScreenWidth(), sh = GetScreenHeight(), e = 1 - MathF.Exp(-10 * age); var (wa, wb) = lights[StageKind]; float go = 1 - MathF.Exp(-5 * GetFrameTime()); StageMoves = Vector3.Distance(StageA, wa) + Vector3.Distance(StageB, wb) > 0.01f; StageA += (wa - StageA) * go; StageB += (wb - StageB) * go;
+        ClearBackground(Night); BeginShaderMode(stage); U2(stage, "size", new(sw, sh)); U1(stage, "time", Time); U3(stage, "a", StageA); U3(stage, "b", StageB); DrawRectangle(0, 0, (int)sw, (int)sh, Color.White); EndShaderMode();
         var l = words[lit].Texture; float lw = sw - (48 + left) * U, lh = MathF.Min(lw * l.Height / l.Width, sh * 0.62f); // letters may be stretched a little wider, never taller
-        BeginShaderMode(dots); SetShaderValue(dots, GetShaderLocation(dots, "cell"), MathF.Max(4, MathF.Round(6 * U)), ShaderUniformDataType.Float); SetShaderValue(dots, GetShaderLocation(dots, "hole"), 0.62f, ShaderUniformDataType.Float);
+        BeginShaderMode(dots); SetShaderValue(dots, GetShaderLocation(dots, "cell"), MathF.Max(4, MathF.Round(6 * U)), ShaderUniformDataType.Float); SetShaderValue(dots, GetShaderLocation(dots, "hole"), 0.62f, ShaderUniformDataType.Float); U3(dots, "a", StageA); U3(dots, "b", StageB);
         DrawTexturePro(l, new(0, 0, l.Width, -l.Height), new(left * U + (1 - e) * 60 * U, sh * 0.305f - lh / 2, lw, lh), default, 0, new Color(206, 213, 230, (int)(235 * e))); EndShaderMode();
     }
-    /// <summary>A large tile with a small line above a heavy title. The chosen one is white.</summary>
-    public static bool Tile(string id, string over, string title, float x, float y, float w, float h, bool sel, out bool hot)
+    /// <summary>A large tile with a small line above a heavy title. The chosen one glows in its colour.</summary>
+    public static bool Tile(string id, string over, string title, float x, float y, float w, float h, Color c, bool sel, out bool hot)
     {
         hot = Zone(x, y, w, h); hover.TryGetValue(id, out float a); a += ((sel ? 1 : 0) - a) * (1 - MathF.Exp(-16 * GetFrameTime())); hover[id] = a;
-        Rect(x, y, w, h, hot ? Slate : new Color(33, 36, 45, 255)); if (a > 0.01f) Rect(x, y, w, h, new(255, 255, 255, (int)(255 * a))); Rect(x, y + h - 4, w * a, 4, Accent);
-        float z = 27; while (FatW(title, z) > w - 36) z -= 0.5f; Cap(over, x + 18, y + h - 64, Mix(Soft, new(84, 88, 104, 255), a), 0, 17); Lean(title, x + 18, y + h - 29, z, Mix(Paper, Ink, a)); return hot && Clicked;
+        y -= 4 * a; Card(x, y, w, h, c, MathF.Max(a, hot ? 0.35f : 0));
+        float z = 27; while (FatW(title, z) > w - 36) z -= 0.5f; Cap(over, x + 18, y + h - 64, Mix(Mix(Soft, c, 0.35f), Paper, a * 0.75f), 0, 17); Lean(title, x + 18, y + h - 29, z, Paper); return hot && Clicked;
     }
     /// <summary>A setting as a tile: caption, large value, arrows in the corner.</summary>
     public static void Choice(string cap, string val, float x, float y, float w, float h, Action<int>? go, string less = "<", string more = ">")
     {
-        Zone(x, y, w, h); Rect(x, y, w, h, new(33, 36, 45, 255)); Cap(cap, x + 18, y + h - 64, Soft, 0, 17); float z = 27; while (FatW(val, z) > w - 36) z -= 0.5f; Lean(val, x + 18, y + h - 29, z, Paper); if (go == null) return; if (Button(less, x + w - 86, y + 12, 34, 30)) go(-1); if (Button(more, x + w - 46, y + 12, 34, 30)) go(1);
+        Zone(x, y, w, h); Card(x, y, w, h, Steel); Cap(cap, x + 18, y + h - 64, Soft, 0, 17); float z = 27; while (FatW(val, z) > w - 36) z -= 0.5f; Lean(val, x + 18, y + h - 29, z, Paper); if (go == null) return; if (Button(less, x + w - 86, y + 12, 34, 30)) go(-1); if (Button(more, x + w - 46, y + 12, 34, 30)) go(1);
     }
     /// <summary>The outline of the current map as a thin line.</summary>
     public static void MiniTrack(float x, float y, float w, float h, Color c, float thick = 2.5f)
@@ -237,7 +256,7 @@ static unsafe class Ui
     public static string Clock(float t) => $"{(int)t / 60}:{t % 60:00.00}";
     public static void TextField(ref string s, ref bool edit, float x, float y, float w, Func<char, bool> ok)
     {
-        bool o = Over(x, y, w, 42); OverUi |= o; if (Clicked) edit = o; Skew(x, y, w, 42, Slate, 0.12f); Skew(x, y + 40, w, 2, edit ? Accent : Soft, 0); T(s + (edit && (int)(Time * 2) % 2 == 0 ? "|" : ""), x + 14, y + 10, 23, Paper); if (!edit) return;
+        bool o = Over(x, y, w, 42); OverUi |= o; if (Clicked) edit = o; Card(x, y, w, 42, edit ? Accent : Steel, edit ? 0.6f : o ? 0.3f : 0); T(s + (edit && (int)(Time * 2) % 2 == 0 ? "|" : ""), x + 14, y + 10, 23, Paper); if (!edit) return;
         for (int c; (c = GetCharPressed()) > 0;) if (ok((char)c) && s.Length < 14) s += (char)c; if ((IsKeyPressed(KeyboardKey.Backspace) || IsKeyPressedRepeat(KeyboardKey.Backspace)) && s.Length > 0) s = s[..^1]; if (IsKeyPressed(KeyboardKey.Enter)) edit = false;
     }
 }

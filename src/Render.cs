@@ -63,7 +63,7 @@ public sealed unsafe partial class Render
     public bool ProbeOk;
     void Probe(Vector3 at)
     {
-        int mode = Showroom ? 9 : Theme, key = mode + (0), n = key != probeSeen ? 6 : Showroom ? 0 : 6; /* all sides at once: taken at different moments they would not fit together */ probeSeen = key; if (n == 0) return;
+        int mode = Showroom ? 9 : Theme, key = mode, n = key != probeSeen || !Showroom || Ui.StageMoves ? 6 : 0; /* all sides at once: taken at different moments they would not fit together */ probeSeen = key; if (n == 0) return;
         Vector3[] dir = [Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ], up = [-Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ, -Vector3.UnitY, -Vector3.UnitY];
         Rlgl.DrawRenderBatchActive(); Rlgl.EnableFramebuffer(probeFbo); Rlgl.Viewport(0, 0, ProbeSize, ProbeSize); Set(solid, "probe", 1f); Set(solid, "glowPass", 0f); Set(sky, "glowPass", 0f); Set(solid, "eye", at); Rlgl.EnableDepthTest();
         for (int k = 0; k < n; k++)
@@ -114,7 +114,7 @@ public sealed unsafe partial class Render
         Rlgl.EnableBackfaceCulling(); Rlgl.DisableDepthTest(); EndTextureMode(); GenTextureMipmaps(ref mirrorRt.Texture); Set(solid, "clip", 0f); foreach (var s in new[] { solid, car }) Set(s, "coarse", 0f); Set(solid, "planar", 1f); Set(solid, "screen", new Vector2(GetRenderWidth(), GetRenderHeight())); Rlgl.ActiveTextureSlot(13); Rlgl.EnableTexture(mirrorRt.Texture.Id); Rlgl.ActiveTextureSlot(0);
     }
     void DrawSky(Vector3 at) { Rlgl.DisableBackfaceCulling(); Rlgl.DisableDepthMask(); DrawMesh(ball, skyMat, Matrix4x4.Transpose(Matrix4x4.CreateScale(1000) * Matrix4x4.CreateTranslation(at))); Rlgl.EnableDepthMask(); Rlgl.EnableBackfaceCulling(); }
-    void Common() { int m = Showroom ? 9 : Theme; var ac = new Vector3(Ui.Accent.R, Ui.Accent.G, Ui.Accent.B) / 255; Set(solid, "fog", Edit ? MathF.Max(1, Vector3.Distance(Cam.Position, Cam.Target) / 90) : 1f); foreach (var s in new[] { sky, solid, car }) { Set(s, "theme", m); Set(s, "accent", ac); Set(s, "time", time); Set(s, "glowPass", glowPass ? 1f : 0f); } Set(solid, "eye", Cam.Position); Set(car, "eye", Cam.Position);
+    void Common() { int m = Showroom ? 9 : Theme; var ac = Showroom ? Ui.StageA : new Vector3(Ui.Accent.R, Ui.Accent.G, Ui.Accent.B) / 255; Set(solid, "fog", Edit ? MathF.Max(1, Vector3.Distance(Cam.Position, Cam.Target) / 90) : 1f); foreach (var s in new[] { sky, solid, car }) { Set(s, "theme", m); Set(s, "accent", ac); Set(s, "accent2", Ui.StageB); Set(s, "time", time); Set(s, "glowPass", glowPass ? 1f : 0f); } Set(solid, "eye", Cam.Position); Set(car, "eye", Cam.Position);
         for (int i = 0; i < near.Length; i++) near[i] = default; if (Theme == 4 && !Showroom) { int k = 0; var at = Cam.Position + Vector3.Normalize((Cam.Target - Cam.Position) with { Y = 0.001f }) * 45; foreach (var q in lamps.ToArray().Select(p => (p, d: Vector3.Distance(p, at))).Where(x => x.d < 105).OrderBy(x => x.d).Take(near.Length)) near[k++] = new(q.p, Math.Clamp((105 - q.d) / 30, 0, 1)); }
         foreach (var s in new[] { solid, car }) for (int i = 0; i < near.Length; i++) Set(s, lampName[i], near[i]); }
     readonly Vector4[] near = new Vector4[10]; static readonly string[] lampName = Enumerable.Range(0, 10).Select(i => $"lamps[{i}]").ToArray();
@@ -550,12 +550,18 @@ public sealed unsafe partial class Render
 
     /// <summary>The menu: one fully armed car on a glossy floor.</summary>
     public byte ShowKind;
+    /// <summary>The glossy studio floor. It fades out at the back, so there is no edge to the wall.</summary>
+    static void Floor()
+    {
+        (float z, int a)[] s = [(14, 212), (1, 212), (-3, 200), (-9, 110), (-20, 0)]; Rlgl.Begin(DrawMode.Quads);
+        for (int i = 0; i + 1 < s.Length; i++) { void P(float x, int k) { Rlgl.Color4ub(9, 10, 17, (byte)s[k].a); Rlgl.Vertex3f(x, 0, s[k].z); } P(-45, i); P(45, i); P(45, i + 1); P(-45, i + 1); } Rlgl.End();
+    }
     void ShowScene()
     {
         show.S = new Car { Alive = true, Hp = 100, Ammo = 45, Mines = 2, Rockets = 2, Kind = ShowKind, Steer = -0.7f }; show.Yaw = time * 0.22f + 0.6f; show.S.Yaw = show.Yaw; show.S.Aim = Drive.Aim(show.Yaw + MathF.Sin(time * 0.9f) * 0.8f); show.Pos = default;
         for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; Cam.Position = new(0, 1.9f, 10.2f); Cam.Target = new(-0.95f, 0.22f, 0); Cam.FovY = 31;
         Common(); Set(fxBatch, "time", time); BeginMode3D(Cam);
-        if (!glowPass) { mirror = Matrix4x4.CreateScale(1, -1, 1); Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); mirror = Matrix4x4.Identity; Rlgl.EnableBackfaceCulling(); Rlgl.DisableDepthTest(); DrawPlane(new(0, 0, 0), new(90, 14), new Color(17, 18, 24, 222)); Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthTest(); }
+        if (!glowPass) { mirror = Matrix4x4.CreateScale(1, -1, 1); Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); mirror = Matrix4x4.Identity; Rlgl.EnableBackfaceCulling(); Rlgl.DisableDepthTest(); Floor(); Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthTest(); }
         Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask(); BeginBlendMode(BlendMode.Additive);
         if (show.S.Boosting) Batch(1, () => { var f = show.S.Fwd; var sp = CarModel.Forms[ShowKind]; foreach (int k in new[] { -1, 1 }) Flame(At(f * sp.PipeX + new Vector2(-f.Y, f.X) * k * sp.PipeZ, sp.PipeY), At(f), 3.2f, 0.42f, Blue); });
         EndBlendMode(); Rlgl.EnableDepthMask(); Rlgl.EnableBackfaceCulling(); EndMode3D();
