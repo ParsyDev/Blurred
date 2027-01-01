@@ -332,5 +332,5 @@ public static class Store
             catch (Exception e) when (e is IOException or JsonException or FormatException or ArgumentException or NullReferenceException or UnauthorizedAccessException) { }
         return l;
     }
-    public static List<TrackDef> Playable() => [TrackDef.Downtown(), TrackDef.Default(), TrackDef.Glacier(), TrackDef.Summit(), TrackDef.Oval(), .. Saved().Where(d => new Baked(d).Problem == null)];
+    public static List<TrackDef> Playable() => [TrackDef.Downtown(), TrackDef.Summit(), TrackDef.Default(), TrackDef.Glacier(), TrackDef.Oval(), .. Saved().Where(d => new Baked(d).Problem == null)];
 }
