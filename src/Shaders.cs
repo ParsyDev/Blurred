@@ -37,7 +37,7 @@ static class Shaders
         float haze(float dist, float y, float fog) { if (theme < 2) return (1.0 - exp(-pow(dist / (430.0 * fog), 1.5))) * mix(1.0, 0.80, smoothstep(10.0, 90.0, y)); if (theme != 4) return smoothstep(110.0 * fog, 520.0 * fog, dist); return (1.0 - exp(-pow(dist / (330.0 * fog), 1.35))) * mix(1.0, 0.72, smoothstep(15.0, 110.0, y)); }
         vec3 sky(vec3 d) {
             float y = max(d.y, 0.0); vec3 c = mix(horizon(), zenith(), pow(y, 0.55)); if (d.y < 0.0) c = mix(horizon(), horizon() * 0.35, min(1.0, -d.y * 5.0));
-            if (theme == 9) { float a = smoothstep(0.17, 0.0, abs(d.y - 0.62 - d.x * 0.1)) + 0.9 * smoothstep(0.10, 0.0, abs(d.y - 0.27)) * step(0.0, d.z) ; vec3 w = a * vec3(1.35); w += accent2 * smoothstep(0.30, 0.0, abs(d.x + 0.60)) * smoothstep(-0.05, 0.15, d.y) * 0.8 + accent * smoothstep(0.26, 0.0, abs(d.x - 0.66)) * smoothstep(-0.05, 0.15, d.y) * 1.0; return c + w; }
+            if (theme == 9) { float a = smoothstep(0.17, 0.0, abs(d.y - 0.62 - d.x * 0.1)) + 0.9 * smoothstep(0.10, 0.0, abs(d.y - 0.27)) * step(0.0, d.z) + 0.8 * smoothstep(0.17, 0.0, abs(d.x + 0.55)) * step(0.1, d.y); vec3 w = a * vec3(1.45); /* white light tubes give the paint its sharp shine, two narrow coloured ones sit beside them */ float up = smoothstep(0.0, 0.06, d.y); w += (accent2 * smoothstep(0.10, 0.05, abs(d.x + 0.84)) + accent * smoothstep(0.10, 0.05, abs(d.x - 0.74))) * up * 1.5; return c * 0.8 + w; }
             float s = max(dot(d, SUN), 0.0); return c + sunCol() * (pow(s, 900.0) * 4.0 + pow(s, 24.0) * 0.22);
         }
         """;
@@ -255,7 +255,7 @@ static class Shaders
                     vec3 nd = normalize(n + (vec3(noise(lp * 3.0), noise(lp * 3.0 + 9.0), noise(lp * 3.0 + 17.0)) - 0.5) * 0.07); n = normalize(mix(nd, n, glass)); nv = max(dot(n, v), 0.0); top = mix(0.45, 1.0, glass); spec = mix(60.0, 500.0, glass); shine = mix(0.6, 1.0, glass); }
                 gloss = kind == 2 ? 0.07 : kind == 4 ? 0.22 : 0.19; float rim = pow(1 - nv, 3.0); c += rim * tint * (kind == 2 ? 0.0 : 0.10);
                 if (part == 0) { float seam = 0; if (z > 0.6 && lp.y > 0.40 && lp.y < 1.03) seam = max(line(lp.x - 0.60 + (lp.y - 0.7) * 0.15, 0.006), line(lp.x + 0.62 + (lp.y - 0.7) * 0.2, 0.006)); if (l.y > 0.6 && lp.x > 0.9 && lp.x < 1.97) seam = max(seam, line(z - 0.66 + (lp.x - 0.9) * 0.05, 0.006)); if (l.y > 0.5 && z < 0.66) seam = max(seam, max(line(lp.x - 1.95, 0.006), line(lp.x + 1.72, 0.006))); c *= 1 - seam * 0.72; gloss *= 1 - seam; }
-                if (part == 1) { c = mix(c, vec3(0.015, 0.025, 0.04), glass); gloss = mix(gloss, 0.36, glass); c += glass * vec3(0.020, 0.026, 0.036) * (1.0 + 2.0 * smoothstep(0.9, 1.3, lp.y)); emission *= 1 - glass; }
+                if (part == 1) { c = mix(c, vec3(0.015, 0.025, 0.04), glass); gloss = mix(gloss, theme == 9 ? 0.20 : 0.36, glass); c += glass * vec3(0.020, 0.026, 0.036) * (1.0 + 2.0 * smoothstep(0.9, 1.3, lp.y)); emission *= 1 - glass; }
             }
             else if (part == 2) { c = vec3(0.022, 0.024, 0.03); gloss = 0.07; spec = 90.0; }
             else if (part == 3) { c = vec3(0.020); gloss = 0.02; spec = 14.0; }
@@ -270,7 +270,7 @@ static class Shaders
             if (steel > 0.0 && part != 3 && part < 5) { float k = steel * (1.0 - glass * 0.6); c = mix(c, vec3(0.80, 0.83, 0.88), k); gloss = mix(gloss, 0.80, k); metal = mix(metal, 1.0, k); spec = mix(spec, 220.0, k); shine = mix(shine, 1.4, k); top = mix(top, 1.0, k); n = normalize(nor); nv = max(dot(n, v), 0.0); emission += k * pow(max(0.0, 1.0 - abs(lp.x - mod(time * 3.2, 7.0) + 3.5 - lp.y * 0.6) * 3.0), 2.0) * vec3(0.55, 0.6, 0.7); glow = k * 0.30 * pow(1.0 - nv, 2.0); } // solid metal with a gleam running over it
             if (glowPass > 0.5) { vec3 g = part == 5 || part == 6 ? emission * glow : part == 8 ? c * glow : mix(vec3(0.4, 0.8, 1.0), tint, 0.5) * glow; o = vec4(max(g, vec3(0.30, 0.13, 0.07) * flash), 1); return; }
             float f = gloss + top * (1 - gloss) * pow(1 - nv, 5.0), sh = shade(pos, n * 1.7), sun = max(dot(n, SUN), 0.0) * sh, s = sh * pow(max(dot(n, normalize(v + SUN)), 0.0), spec); vec3 R = refl(n, v);
-            vec3 dn = fwidth(nor); float rough = dot(dn, dn); s *= 1.0 / (1.0 + rough * 30.0); R = mix(R, min(R, vec3(1.1)), clamp(rough * 12.0, 0.0, 1.0)); // thin trims must not sparkle
+            vec3 dn = fwidth(nor); float rough = dot(dn, dn); s *= 1.0 / (1.0 + rough * 30.0); R = mix(R, min(R, vec3(1.1)), clamp(rough * 12.0 - (theme == 9 ? 0.5 : 0.0), 0.0, 1.0)); if (theme == 9 && part < 2) f = min(1.0, f * 1.35); // thin trims must not sparkle
             vec3 r = c * (ambient() * (0.9 + 0.3 * n.y) + sunCol() * sun * 0.75 + (theme == 4 ? lampLight(pos, n) * 0.55 : vec3(0)) + dynLight(pos, n) * 0.30) * (1 - metal * 0.6) + R * mix(vec3(1), c * 1.3, metal) * f + sunCol() * s * (gloss * 5.0 + 0.2) * shine + (theme == 4 && part != 3 ? lampGleam(pos, n, v) * min(1.0, gloss * 5.0) * shine : vec3(0)) + emission; r = mix(r, r * 1.5 + vec3(0.42, 0.20, 0.13) * (0.35 + 0.65 * pow(1.0 - max(dot(n, v), 0.0), 2.0)), flash); if (theme == 4) { vec3 d = normalize(pos - eye); r = mix(r, sky(normalize(vec3(d.x, max(d.y, 0.0) * 0.3, d.z))), haze(distance(pos, eye), pos.y, 1.0)); } o = vec4(r, 1);
         }
         """;

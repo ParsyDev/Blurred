@@ -560,7 +560,7 @@ public sealed unsafe partial class Render
     void ShowScene()
     {
         show.S = new Car { Alive = true, Hp = 100, Ammo = 45, Mines = 2, Rockets = 2, Kind = ShowKind, Steer = -0.7f }; show.Yaw = time * 0.22f + 0.6f; show.S.Yaw = show.Yaw; show.S.Aim = Drive.Aim(show.Yaw + MathF.Sin(time * 0.9f) * 0.8f); show.Pos = default;
-        for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; Cam.Position = new(0, 1.9f, 10.2f); side += ((Middle ? 0 : -0.95f) - side) * (glowPass ? 1 - MathF.Exp(-8 * GetFrameTime()) : 0); Cam.Target = new(side, 0.02f, 0); Cam.FovY = 31;
+        for (int k = 0; k < 3; k++) mount[0, k] = 0; /* just the bare car */ flash[0] = 0; wheel[0] = time; Cam.Position = new(0, 1.9f, 10.2f); side += ((Middle ? 0 : -0.95f) - side) * (glowPass ? 1 - MathF.Exp(-8 * GetFrameTime()) : 0); Cam.Target = new(side, 0.02f, 0); Cam.FovY = 31; Cam.Up = Vector3.UnitY; // the race behind the menu leans the camera
         Common(); Set(fxBatch, "time", time); BeginMode3D(Cam);
         if (!glowPass) { mirror = Matrix4x4.CreateScale(1, -1, 1); Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); mirror = Matrix4x4.Identity; Rlgl.EnableBackfaceCulling(); Rlgl.DisableDepthTest(); Floor(); Rlgl.DrawRenderBatchActive(); Rlgl.EnableDepthTest(); }
         Rlgl.DisableBackfaceCulling(); DrawCar(show, 0); Rlgl.DrawRenderBatchActive(); Rlgl.DisableDepthMask(); BeginBlendMode(BlendMode.Additive);
