@@ -129,7 +129,7 @@ public sealed class CarView
 public sealed class View
 {
     public readonly CarView[] Cars = Enumerable.Range(0, World.Max).Select(_ => new CarView()).ToArray();
-    public readonly bool[] PadOn = new bool[32]; public List<Mine> Mines = new(); public List<Rocket> Rockets = new(); public List<Dome> Domes = new(); public List<Ice> Ices = new(); public List<Strip> Strips = new(); public float RocketLead;
+    public readonly bool[] PadOn = new bool[32]; public List<Mine> Mines = new(); public List<Kit> Kits = new(); public List<Rocket> Rockets = new(); public List<Dome> Domes = new(); public List<Ice> Ices = new(); public List<Strip> Strips = new(); public float RocketLead;
     public Phase Phase; public float PhaseTime, RaceTime, EndTimer = -1; public int Laps = 3, Me = -1, Pace = 1; public float Speed => World.Paces[Pace].speed;
     public readonly List<GameEvent> New = new(); public uint LastEvent;
     public CarView? Mine => Me >= 0 && Cars[Me].On ? Cars[Me] : null;
@@ -140,7 +140,7 @@ public abstract class Session : IDisposable
     public readonly View V = new(); public byte Kind; public Link? Link; public string? Ended;
     public abstract void Update(double dt, Func<CInput> input);
     public abstract void Dispose();
-    public const byte Proto = 18;
+    public const byte Proto = 19;
     public static byte[] Packet(Msg m, uint key, Action<BinaryWriter>? body = null)
     {
         var ms = new MemoryStream(); var w = new BinaryWriter(ms);
@@ -166,7 +166,7 @@ public sealed class HostSession : Session
 
     public HostSession(string name, int bots, bool online, bool player = true, bool stun = true, int? seed = null)
     {
-        this.name = name; W = new World(seed); Key = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4));
+        this.name = name; W = new World(seed) { Mixed = seed == null }; Key = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4));
         if (player) LocalId = W.Add(name, false)!.Id;
         W.SetBots(bots); V.Me = LocalId;
         if (online) Link = new Link(stun, true);
@@ -277,11 +277,12 @@ public sealed class HostSession : Session
             w.Write((byte)r.Id); w.Write((byte)((c.Alive ? 1 : 0) | (c.Drifting ? 2 : 0) | (c.Boosting ? 4 : 0) | (c.Dry ? 8 : 0) | (c.Hop ? 16 : 0) | (c.Grind > 0 ? 32 : 0) | c.Hook << 6));
             w.Write(c.Pos.X); w.Write(c.Pos.Y); w.Write((Half)c.Vel.X); w.Write((Half)c.Vel.Y); w.Write(c.Yaw); w.Write((Half)c.YawRate); w.Write((Half)c.Steer);
             w.Write((Half)c.Boost); w.Write((Half)c.Charge); w.Write((Half)c.Nitro); w.Write((Half)c.Spin); w.Write((Half)c.FireCd); w.Write((Half)c.Safe);
-            w.Write((byte)Math.Ceiling(c.Hp)); w.Write(c.Aim); w.Write(c.Ammo); w.Write(c.Mines); w.Write((ushort)c.Prev); w.Write((byte)(c.Flat | (c.Stomp ? 16 : 0))); w.Write(c.Strips); w.Write(c.Oils); w.Write(c.Waves); w.Write((Half)c.Big); w.Write((Half)c.Fix); w.Write((Half)c.Blades); w.Write((Half)c.Metal); w.Write((Half)c.Air); w.Write((Half)c.Vy); w.Write((Half)c.Lean); w.Write(c.Rockets); w.Write(c.Shields); w.Write(c.Kind); w.Write((Half)c.Ult); w.Write((Half)c.UltT); w.Write((Half)c.Slip); w.Write((byte)(Math.Clamp(c.Draft, 0, 1) * 255)); w.Write((Half)c.Flow); w.Write((byte)(Math.Clamp(c.Heat, 0, 1) * 255)); if (c.Kind == CarKind.Agent) w.Write((Half)c.Mag); if (c.Grind > 0) { w.Write((Half)c.Grind); w.Write((Half)c.Bal); } if (c.Hook > 0) { w.Write((Half)c.HookAt.X); w.Write((Half)c.HookAt.Y); w.Write((Half)c.HookVel.X); w.Write((Half)c.HookVel.Y); } w.Write((Half)c.Roll); w.Write((byte)c.RollItem);
+            w.Write((byte)Math.Ceiling(c.Hp)); w.Write(c.Aim); w.Write(c.Ammo); w.Write(c.Mines); w.Write((ushort)c.Prev); w.Write((byte)(c.Flat | (c.Stomp ? 16 : 0))); w.Write(c.Strips); w.Write(c.Oils); w.Write(c.Waves); w.Write((Half)c.Big); w.Write((Half)c.Fix); w.Write((Half)c.Blades); w.Write((Half)c.Metal); w.Write((Half)c.Air); w.Write((Half)c.Vy); w.Write((Half)c.Lean); w.Write(c.Rockets); w.Write(c.Shields); w.Write(c.Kind); w.Write((Half)c.Ult); w.Write((Half)c.UltT); w.Write((Half)c.Slip); w.Write((byte)(Math.Clamp(c.Draft, 0, 1) * 255)); w.Write((Half)c.Flow); w.Write((byte)(Math.Clamp(c.Heat, 0, 1) * 255)); if (c.Kind == CarKind.Agent) w.Write((Half)c.Mag); if (c.Grind > 0) { w.Write((Half)c.Grind); w.Write((Half)c.Bal); } if (c.Hook > 0) { w.Write((Half)c.HookAt.X); w.Write((Half)c.HookAt.Y); w.Write((Half)c.HookVel.X); w.Write((Half)c.HookVel.Y); } w.Write((byte)(c.Taken | c.Fare << 4)); if (c.Taken > 0) { w.Write((Half)c.TowVel.X); w.Write((Half)c.TowVel.Y); w.Write((Half)c.TowYaw); } if (c.Kind == CarKind.Taxi) w.Write((Half)c.Calm); w.Write((sbyte)Math.Clamp(c.Shove * 8, -127, 127)); w.Write((Half)c.Roll); w.Write((byte)c.RollItem);
             w.Write(r.Progress); w.Write((byte)(r.Place | r.FinishPlace << 4)); w.Write((Half)(r.FinishTime / W.Speed)); w.Write((byte)Math.Min(255, r.Wrecks));
         }
         w.Write((byte)W.Mines.Count);
         foreach (var m in W.Mines) { w.Write(m.Id); w.Write((Half)m.Pos.X); w.Write((Half)m.Pos.Y); w.Write(m.Owner); }
+        w.Write((byte)W.Kits.Count); foreach (var q in W.Kits) { w.Write(q.Id); w.Write((Half)q.Pos.X); w.Write((Half)q.Pos.Y); w.Write((Half)q.Age); }
         w.Write((byte)W.Rockets.Count);
         foreach (var m in W.Rockets) { w.Write(m.Id); w.Write((Half)m.Pos.X); w.Write((Half)m.Pos.Y); w.Write((Half)m.Ang); w.Write(m.Owner); }
         w.Write((byte)W.Domes.Count); foreach (var d in W.Domes) { w.Write(d.Id); w.Write(d.Owner); w.Write((byte)Math.Clamp(d.Hp, 0, 255)); w.Write((Half)d.Age); }
@@ -293,7 +294,7 @@ public sealed class HostSession : Session
 
     void Fill(float a)
     {
-        V.Phase = W.Phase; V.Pace = W.Pace; V.PhaseTime = W.PhaseTime / W.Speed; V.RaceTime = W.RaceTime / W.Speed; V.EndTimer = W.EndTimer / W.Speed; V.Laps = W.Laps; V.Mines = W.Mines; V.Rockets = W.Rockets; V.Domes = W.Domes; V.Ices = W.Ices; V.Strips = W.Strips; V.RocketLead = a * Drive.Dt;
+        V.Phase = W.Phase; V.Pace = W.Pace; V.PhaseTime = W.PhaseTime / W.Speed; V.RaceTime = W.RaceTime / W.Speed; V.EndTimer = W.EndTimer / W.Speed; V.Laps = W.Laps; V.Mines = W.Mines; V.Kits = W.Kits; V.Rockets = W.Rockets; V.Domes = W.Domes; V.Ices = W.Ices; V.Strips = W.Strips; V.RocketLead = a * Drive.Dt;
         for (int i = 0; i < V.PadOn.Length; i++) V.PadOn[i] = W.PadTimer[i] <= 0;
         for (int i = 0; i < World.Max; i++)
         {
@@ -454,14 +455,15 @@ public sealed class ClientSession : Session
             float H() => (float)r.ReadHalf();
             c.Pos = new(r.ReadSingle(), r.ReadSingle()); c.Vel = new(H(), H()); c.Yaw = r.ReadSingle(); c.YawRate = H(); c.Steer = H();
             c.Boost = H(); c.Charge = H(); c.Nitro = H(); c.Spin = H(); c.FireCd = H(); c.Safe = H();
-            c.Hp = r.ReadByte(); c.Aim = r.ReadUInt16(); c.Ammo = r.ReadByte(); c.Mines = r.ReadByte(); c.Prev = (Btn)r.ReadUInt16(); c.Flat = r.ReadByte(); c.Stomp = (c.Flat & 16) != 0; c.Flat &= 15; c.Strips = r.ReadByte(); c.Oils = r.ReadByte(); c.Waves = r.ReadByte(); c.Big = H(); c.Fix = H(); c.Blades = H(); c.Metal = H(); c.Air = H(); c.Vy = H(); c.Lean = H(); c.Rockets = r.ReadByte(); c.Shields = r.ReadByte(); c.Kind = (byte)Math.Min(CarKind.All.Length - 1, (int)r.ReadByte()); c.Ult = H(); c.UltT = H(); c.Slip = H(); c.Draft = r.ReadByte() / 255f; c.Flow = H(); c.Heat = r.ReadByte() / 255f; if (c.Kind == CarKind.Agent) c.Mag = H(); if ((fl & 32) != 0) { c.Grind = MathF.Max(0.001f, H()); c.Bal = H(); } if (c.Hook > 0) { c.HookAt = new(H(), H()); c.HookVel = new(H(), H()); } c.Roll = H(); c.RollItem = (Item)Math.Min(11, (int)r.ReadByte());
+            c.Hp = r.ReadByte(); c.Aim = r.ReadUInt16(); c.Ammo = r.ReadByte(); c.Mines = r.ReadByte(); c.Prev = (Btn)r.ReadUInt16(); c.Flat = r.ReadByte(); c.Stomp = (c.Flat & 16) != 0; c.Flat &= 15; c.Strips = r.ReadByte(); c.Oils = r.ReadByte(); c.Waves = r.ReadByte(); c.Big = H(); c.Fix = H(); c.Blades = H(); c.Metal = H(); c.Air = H(); c.Vy = H(); c.Lean = H(); c.Rockets = r.ReadByte(); c.Shields = r.ReadByte(); c.Kind = (byte)Math.Min(CarKind.All.Length - 1, (int)r.ReadByte()); c.Ult = H(); c.UltT = H(); c.Slip = H(); c.Draft = r.ReadByte() / 255f; c.Flow = H(); c.Heat = r.ReadByte() / 255f; if (c.Kind == CarKind.Agent) c.Mag = H(); if ((fl & 32) != 0) { c.Grind = MathF.Max(0.001f, H()); c.Bal = H(); } if (c.Hook > 0) { c.HookAt = new(H(), H()); c.HookVel = new(H(), H()); } { int tf = r.ReadByte(); c.Taken = (byte)Math.Min(tf & 15, World.Max); c.Fare = (byte)Math.Min(tf >> 4, World.Max); } if (c.Taken > 0) { c.TowVel = new(H(), H()); c.TowYaw = H(); } if (c.Kind == CarKind.Taxi) c.Calm = H(); c.Shove = r.ReadSByte() / 8f; c.Roll = H(); c.RollItem = (Item)Math.Min(11, (int)r.ReadByte());
             var v = V.Cars[id]; v.Progress = r.ReadSingle(); int pl = r.ReadByte(); v.Place = pl & 15; v.FinishPlace = pl >> 4; v.FinishTime = H(); v.Wrecks = r.ReadByte();
             s.C[id] = c; s.On[id] = true;
         }
         for (int i = 0; i < World.Max; i++) V.Cars[i].On = s.On[i];
         var mines = new List<Mine>(); n = r.ReadByte();
         for (int q = 0; q < n; q++) mines.Add(new Mine { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Owner = r.ReadByte() });
-        V.Mines = mines; n = r.ReadByte(); var rockets = new List<Rocket>();
+        V.Mines = mines; n = r.ReadByte(); var kits = new List<Kit>(); for (int q = 0; q < n; q++) kits.Add(new Kit { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Age = (float)r.ReadHalf() }); V.Kits = kits;
+        n = r.ReadByte(); var rockets = new List<Rocket>();
         for (int q = 0; q < n; q++) rockets.Add(new Rocket { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Ang = (float)r.ReadHalf(), Owner = r.ReadByte() });
         V.Rockets = rockets; n = r.ReadByte(); var domes = new List<Dome>(); for (int q = 0; q < n; q++) domes.Add(new Dome { Id = r.ReadUInt16(), Owner = (byte)Math.Min(World.Max - 1, (int)r.ReadByte()), Hp = r.ReadByte(), Age = (float)r.ReadHalf() });
         V.Domes = domes; n = r.ReadByte(); if (V.Phase is Phase.Lobby or Phase.Countdown) V.Ices.Clear(); for (int q = 0; q < n; q++) { var x = new Ice { Id = r.ReadUInt16(), Pos = new((float)r.ReadHalf(), (float)r.ReadHalf()), Owner = r.ReadByte() }; x.Oil = x.Owner > 127; x.Fire = (x.Owner & 64) != 0; x.Owner &= 7; if (!V.Ices.Any(y => y.Id == x.Id)) V.Ices.Add(x); } n = r.ReadByte(); var strips = new List<Strip>(); for (int q = 0; q < n; q++) { float G() => (float)r.ReadHalf(); var x = new Strip { Id = r.ReadUInt16(), Pos = new(G(), G()), Yaw = G(), Half = G(), Gap = G(), Age = G() }; int b = r.ReadByte(); x.Owner = (byte)(b & 7); x.Block = b > 127; if (float.IsFinite(x.Pos.X + x.Pos.Y + x.Yaw + x.Half + x.Gap + x.Age) && MathF.Abs(x.Half) < 40) strips.Add(x); } V.Strips = strips; n = r.ReadByte();

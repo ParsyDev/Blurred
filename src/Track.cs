@@ -323,6 +323,8 @@ public static class Store
     public static string Tidy(string s) { s = new string(s.Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-' or '_').Take(14).ToArray()).Trim(); return s == "" ? "My map" : s; }
     public static bool Exists(string name) => File.Exists(File_(name)) || BuiltIn(name);
     public static bool BuiltIn(string name) => name.Equals("Canyon", StringComparison.OrdinalIgnoreCase) || name.Equals("Downtown", StringComparison.OrdinalIgnoreCase) || name.Equals("Oval", StringComparison.OrdinalIgnoreCase) || name.Equals("Glacier", StringComparison.OrdinalIgnoreCase) || name.Equals("Summit", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The maps that are done. The other built-in ones are still being worked on.</summary>
+    public static bool Finished(string name) => name is "Downtown" or "Summit";
     public static void Save(TrackDef d) { Directory.CreateDirectory(Dir); File.WriteAllText(File_(d.Name), JsonSerializer.Serialize(d, Opt)); }
     public static List<TrackDef> Saved()
     {

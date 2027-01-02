@@ -12,7 +12,7 @@ static unsafe class Ui
     public static Color Mix(Color a, Color b, float t) => new((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t), (byte)255);
     /// <summary>The two lights of the menu studio. Each car has its own pair.</summary>
     public static Vector3 StageA = new(0.28f, 0.74f, 1f), StageB = new(0.50f, 0.34f, 1f); public static bool StageMoves; public static int StageKind;
-    static readonly (Vector3 a, Vector3 b)[] lights = [(new(0.24f, 0.72f, 1f), new(0.50f, 0.32f, 1f)), (new(0.22f, 0.42f, 1f), new(1f, 0.20f, 0.30f)), (new(1f, 0.52f, 0.20f), new(0.90f, 0.20f, 0.36f)), (new(1f, 0.24f, 0.52f), new(1f, 0.58f, 0.18f)), (new(0.16f, 0.80f, 0.80f), new(0.26f, 0.38f, 1f)), (new(0.62f, 0.32f, 1f), new(1f, 0.26f, 0.56f)), (new(1f, 0.30f, 0.12f), new(1f, 0.66f, 0.16f))];
+    static readonly (Vector3 a, Vector3 b)[] lights = [(new(0.24f, 0.72f, 1f), new(0.50f, 0.32f, 1f)), (new(0.22f, 0.42f, 1f), new(1f, 0.20f, 0.30f)), (new(1f, 0.52f, 0.20f), new(0.90f, 0.20f, 0.36f)), (new(1f, 0.24f, 0.52f), new(1f, 0.58f, 0.18f)), (new(0.16f, 0.80f, 0.80f), new(0.26f, 0.38f, 1f)), (new(0.62f, 0.32f, 1f), new(1f, 0.26f, 0.56f)), (new(1f, 0.30f, 0.12f), new(1f, 0.66f, 0.16f)), (new(1f, 0.70f, 0.14f), new(1f, 0.40f, 0.12f)), (new(1f, 0.28f, 0.30f), new(0.26f, 0.50f, 1f))];
     public static Color Tone(Vector3 v) => new((byte)(v.X * 255), (byte)(v.Y * 255), (byte)(v.Z * 255), (byte)255);
     static void U2(Shader s, string n, Vector2 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec2);
     static void U3(Shader s, string n, Vector3 v) => SetShaderValue(s, GetShaderLocation(s, n), v, ShaderUniformDataType.Vec3);
@@ -57,8 +57,8 @@ static unsafe class Ui
         string dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts); var ch = Enumerable.Range(32, 224).ToArray();
         Font L(string n, int z) { var f = Path.Combine(dir, n); var r = File.Exists(f) ? LoadFontEx(f, z, ch, ch.Length) : GetFontDefault(); GenTextureMipmaps(ref r.Texture); SetTextureFilter(r.Texture, TextureFilter.Trilinear); return r; }
         Font = L("bahnschrift.ttf", 64); Fat = L("ariblk.ttf", 160); fill = LoadShaderFromMemory(null!, Shaders.TextFill); dots = LoadShaderFromMemory(null!, Shaders.WordDots); stage = LoadShaderFromMemory(null!, Shaders.Stage); card = LoadShaderFromMemory(null!, Shaders.Card);
-        var huge = LoadFontEx(Path.Combine(dir, "ariblk.ttf"), 480, "SOLHTJINBUDY".Select(c => (int)c).ToArray(), 12); if (huge.Texture.Id == 0 || huge.Texture.Id == GetFontDefault().Texture.Id) huge = Fat; SetTextureFilter(huge.Texture, TextureFilter.Bilinear);
-        foreach (var w in new[] { "SOLO", "HOST", "JOIN", "BUILD", "LOBBY" })
+        var huge = LoadFontEx(Path.Combine(dir, "ariblk.ttf"), 480, "SOLHTJINBUDYRE".Select(c => (int)c).ToArray(), 14); if (huge.Texture.Id == 0 || huge.Texture.Id == GetFontDefault().Texture.Id) huge = Fat; SetTextureFilter(huge.Texture, TextureFilter.Bilinear);
+        foreach (var w in new[] { "SOLO", "HOST", "JOIN", "BUILD", "LOBBY", "BLURRED" })
         {
             var m = MeasureTextEx(huge, w, 480, 0); int tw = (int)m.X + 24; var full = LoadRenderTexture(tw, 400); var at = new Vector2(12, 200 - m.Y / 2);
             BeginTextureMode(full); ClearBackground(new Color(255, 255, 255, 0)); DrawTextEx(huge, w, at, 480, 0, Color.White); EndTextureMode();
@@ -183,6 +183,12 @@ static unsafe class Ui
     {
         Zone(x, y, w, h); Card(x, y, w, h, Steel); Cap(cap, x + 18, y + h - 64, Soft, 0, 17); float z = 27; while (FatW(val, z) > w - 36) z -= 0.5f; Lean(val, x + 18, y + h - 29, z, Paper); if (go == null) return; if (Button(less, x + w - 86, y + 12, 34, 30)) go(-1); if (Button(more, x + w - 46, y + 12, 34, 30)) go(1);
     }
+    /// <summary>Says how far a map is: finished, still being worked on, or made by a player.</summary>
+    public static void MapTag(string name, float x, float y)
+    {
+        var (s, c) = Store.Finished(name) ? ("FINISHED", new Color(110, 232, 160, 255)) : Store.BuiltIn(name) ? ("IN PROGRESS", new Color(255, 196, 104, 255)) : ("OWN MAP", new Color(172, 178, 198, 255));
+        float w = W(s, 15) + 30; Rect(x, y, w, 22, Blend(c, 0.14f)); DrawCircleV(new Vector2(x + 11, y + 11) * U, 3.5f * U, c); T(s, x + 21, y + 3, 15, c);
+    }
     /// <summary>The outline of the current map as a thin line.</summary>
     public static void MiniTrack(float x, float y, float w, float h, Color c, float thick = 2.5f)
     {
@@ -204,7 +210,12 @@ static unsafe class Ui
         Pane(o, r, c, lit ? 0.42f + 0.12f * q : 0.10f); DrawRing(o, (r - 3) * U, (r - 1.5f) * U, 0, 360, 72, Blend(c, 0.28f)); Neon(o, r - 2.5f, lit ? 4.5f : 4, -90, -90 + 360 * Math.Clamp(f, 0, 1), c, lit ? 1.5f + 0.7f * q : 1);
         if (lit) for (int k = 0; k < 8; k++) { var d = Dir(k * 45) * 2.2f * U; Sign(kind, o + d, r * 0.56f * U, Blend(c, 0.10f)); } Sign(kind, o, r * 0.56f * U, lit ? Color.White : Blend(Paper, 0.55f)); Over(rdy ? key : on ? "" : (int)(f * 100) + "%", cx, cy + r + 4, rdy ? 17 : 14, Paper, 1);
     }
-    /// <summary>The sign of each car's ultimate. 0: snowflake, 1: police barrier, 2: charging forward, 3: car body up on springs, 4: grappling hook, 5: streams of air, 6: a flame over two tyre tracks.</summary>
+    /// <summary>The taxi's second badge: a yellow ring that fills while nothing is hit. Full, it glows and the nitro comes back by itself.</summary>
+    public static void CleanIcon(float cx, float cy, float r, float f)
+    {
+        bool on = f >= 1; float q = 0.5f + 0.5f * MathF.Sin(Time * 6); var c = new Color(255, 196, 48, 255); var o = new Vector2(cx, cy) * U; if (on) r *= 1.03f + 0.02f * q; Pane(o, r, c, on ? 0.36f + 0.14f * q : 0.08f); DrawRing(o, (r - 3) * U, (r - 1.5f) * U, 0, 360, 72, Blend(c, 0.28f)); if (f > 0.01f) Neon(o, r - 2.5f, on ? 4.5f : 4, -90, -90 + 360 * Math.Clamp(f, 0, 1), c, on ? 1.5f + 0.7f * q : 1); Icon(Item.Nitro, cx, cy, r * 1.15f, on ? 1 : 0.5f);
+    }
+    /// <summary>The sign of each car's ultimate. 0: snowflake, 1: police barrier, 2: charging forward, 3: car body up on springs, 4: grappling hook, 5: streams of air, 6: a flame over two tyre tracks, 7: taxi sign, 8: siren.</summary>
     static void Sign(int kind, Vector2 o, float r, Color c)
     {
         if (kind == 1)
@@ -232,6 +243,16 @@ static unsafe class Ui
         {   // a flame, drawn as a fan around its belly, with a small one cut out of it
             void Tongue(float s, float dy, Color q) { Vector2 P(float a, float b) => o + new Vector2(a * s, b * s + dy) * r; var l = new List<Vector2>(); void Arc(Vector2 a, Vector2 b, Vector2 c2, Vector2 d) { for (int k = 0; k < 12; k++) { float t = k / 12f, u = 1 - t; l.Add(a * u * u * u + b * 3 * u * u * t + c2 * 3 * u * t * t + d * t * t * t); } } Arc(P(0.10f, -1.05f), P(0.20f, -0.50f), P(0.74f, -0.30f), P(0.70f, 0.28f)); Arc(P(0.70f, 0.28f), P(0.66f, 0.72f), P(0.34f, 0.95f), P(0, 0.95f)); Arc(P(0, 0.95f), P(-0.40f, 0.95f), P(-0.72f, 0.66f), P(-0.70f, 0.22f)); Arc(P(-0.70f, 0.22f), P(-0.68f, -0.08f), P(-0.50f, -0.24f), P(-0.40f, -0.46f)); Arc(P(-0.40f, -0.46f), P(-0.32f, -0.20f), P(-0.22f, -0.12f), P(-0.10f, -0.10f)); Arc(P(-0.10f, -0.10f), P(0.02f, -0.40f), P(-0.04f, -0.75f), P(0.10f, -1.05f)); var mid = P(0, 0.35f); for (int k = 0; k < l.Count; k++) DrawTriangle(mid, l[(k + 1) % l.Count], l[k], q); }
             Tongue(1, 0, c); return;
+        }
+        if (kind == 7)
+        {   // a roof sign: a plate with cut corners, a row of checks left open in it, on two feet
+            Vector2 P(float a, float b) => o + new Vector2(a, b) * r; void Four(Vector2 a, Vector2 b, Vector2 c1, Vector2 d) { DrawTriangle(a, d, c1, c); DrawTriangle(a, c1, b, c); } Four(P(-0.72f, -0.66f), P(0.72f, -0.66f), P(0.92f, -0.24f), P(-0.92f, -0.24f)); DrawRectangleV(P(-0.92f, 0.30f), new Vector2(1.84f, 0.20f) * r, c);
+            for (int y = 0; y < 2; y++) for (int k = 0; k < 7; k++) if ((k + y) % 2 == 0) { float x = -0.92f + k * 1.84f / 7; DrawRectangleV(P(x, -0.24f + y * 0.27f), new Vector2(1.84f / 7, 0.27f) * r, c); } foreach (int s in new[] { -1, 1 }) DrawRectangleV(P(s * 0.52f - 0.11f, 0.50f), new Vector2(0.22f, 0.24f) * r, c); return;
+        }
+        if (kind == 8)
+        {   // a siren lamp with its rays
+            Vector2 P(float a, float b) => o + new Vector2(a, b) * r; DrawCircleSector(P(0, 0.26f), 0.50f * r, 180, 360, 24, c); DrawRectangleV(P(-0.50f, 0.24f), new Vector2(1.0f, 0.24f) * r, c); DrawRectangleRounded(new(P(-0.74f, 0.58f), new Vector2(1.48f, 0.26f) * r), 0.5f, 6, c);
+            float w8 = MathF.Max(1.5f, r * 0.15f); foreach (float a in new[] { -160f, -125f, -90f, -55f, -20f }) { float q = a * MathF.PI / 180; var d = new Vector2(MathF.Cos(q), MathF.Sin(q)); var s0 = P(0, 0.22f) + d * 0.72f * r; var s1 = P(0, 0.22f) + d * 1.12f * r; DrawLineEx(s0, s1, w8, c); DrawCircleV(s0, w8 / 2, c); DrawCircleV(s1, w8 / 2, c); } return;
         }
         if (kind == 2) { float w2 = MathF.Max(2, r * 0.30f); for (int k = 0; k < 2; k++) foreach (int s in new[] { -1, 1 }) { var tip = o + new Vector2(-0.02f + k * 0.72f, 0) * r; DrawLineEx(tip + new Vector2(-0.58f, s * 0.66f) * r, tip, w2, c); DrawCircleV(tip, w2 / 2, c); } return; }
         float w = MathF.Max(1.5f, r * 0.13f); for (int k = 0; k < 6; k++) { float a = k * MathF.PI / 3 + MathF.PI / 2; Vector2 D(float t) => new(MathF.Cos(t), MathF.Sin(t)); DrawLineEx(o, o + D(a) * r, w, c); foreach (int s in new[] { -1, 1 }) { DrawLineEx(o + D(a) * r * 0.40f, o + D(a) * r * 0.40f + D(a + s * 0.9f) * r * 0.34f, w, c); DrawLineEx(o + D(a) * r * 0.68f, o + D(a) * r * 0.68f + D(a + s * 0.9f) * r * 0.24f, w, c); } }

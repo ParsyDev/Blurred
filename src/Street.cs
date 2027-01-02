@@ -65,11 +65,6 @@ sealed unsafe partial class Render
         for (int i = 0; i < n; i++)
         {
             bool both = open[i, 0] && open[i, 1]; if (!both) continue;
-            if (i % 60 == 11)
-            {   // a wire across the street with a lamp over the middle of the road
-                Vector3 a = V(i, -(h + 9.3f), 10.2f), c = V(i, h + 9.3f, 10.6f); Vector3 K(float t) => Vector3.Lerp(a, c, t) - up * (4 * t * (1 - t) * 1.5f); for (int k = 0; k < 10; k++) Tube3(b, K(k / 10f), K((k + 1) / 10f), 0.028f, Iron);
-                if (i % 60 == 11) { var m = K(0.5f); b.Lathe(m - up * 0.75f, [new(0.52f, 0), new(0.46f, 0.12f), new(0.16f, 0.34f), new(0.05f, 0.40f), new(0.04f, 0.75f)], 14, Iron); b.Lathe(m - up * 0.80f, [new(0, 0), new(0.34f, 0.02f), new(0.40f, 0.08f)], 12, CityLamp); lamps.Add(m - up * 0.9f); }
-            }
             if (i % 97 == 30) foreach (int s in new[] { -1, 1 }) vents.Add(V(i, s * (h + 2.4f), 0.0f));
         }
         for (int i = 60; i < n - 30; i += 118) if (open[i, 0] && open[i, 1]) foreach (int s in new[] { 0, 1 })

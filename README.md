@@ -1,6 +1,6 @@
 # Blurred
 
-A combat racer for Windows. Race bots or friends, pick up weapons and wreck whoever is in front.
+A combat racer for Windows. Race bots (easy, normal or hard) or friends, pick up weapons and wreck whoever is in front.
 
 ![Downtown](screenshots/01%20Downtown%20Glaswand.png)
 
@@ -10,7 +10,7 @@ Download `Blurred.zip` from the [latest release](../../releases/latest), unzip i
 
 ## What's in it
 
-- Six cars and a motorcycle, each with its own ability
+- Eight cars and a motorcycle, each with its own ability
 - Turret, rockets, mines, shield, spike strip, oil, shockwave and more
 - Wall rides, tunnels you can drive all the way around, drifting, slipstream
 - Maps: Downtown, Summit, Canyon, Glacier, Oval, plus a map maker

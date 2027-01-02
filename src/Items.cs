@@ -7,7 +7,7 @@ namespace Blurred;
 public sealed unsafe partial class Render
 {
     static readonly Color Gun = new(66, 72, 92, 255), Steel = new(176, 186, 206, 160), White = new(232, 238, 247, 255), Ice1 = new(84, 190, 244, 255), Lamp = new(120, 216, 255, 150), Tip = new(214, 52, 56, 255), Olive = new(108, 116, 92, 255), Navy = new(28, 58, 140, 255);
-    Mesh turret, turretBase, barrels, mine, mineLamp, rocket, tube, pipes, heat, spikes, barrier, barLamp, lightBar, barRed, barBlue, bull, hubBlade, plates, wheelPlate, engine, sidePipes, coil, grille, agentKit, raceKit, hookHead, wire;
+    Mesh turret, turretBase, barrels, mine, mineLamp, rocket, tube, pipes, heat, spikes, barrier, barLamp, lightBar, barRed, barBlue, bull, hubBlade, plates, wheelPlate, engine, sidePipes, coil, grille, agentKit, raceKit, hookHead, wire, cabKit, cabSign, cabPlate, cabTent, cabFoot, vanBox, vanRed, vanAmber, vanKit, kitCase;
 
     /// <summary>A turned part: the profile holds (distance along the axis, radius). Soft bends are shaded round, hard ones stay crisp.</summary>
     static void Turn(Builder b, Vector3 o, Vector3 axis, Vector2[] q, Color c, int seg = 24)
@@ -36,6 +36,57 @@ public sealed unsafe partial class Render
     {
         Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
         Mesh Mirrors(float x, float y, float z) => Build(b => { foreach (int s in new[] { -1, 1 }) { b.Rounded(new(x, y, s * (z + 0.13f)), X * 0.055f, Y * 0.058f, Z * 0.105f, 0.04f, new(22, 24, 30, 160)); b.Bevel(new(x + 0.02f, y - 0.035f, s * (z + 0.02f)), new(0.05f, 0.03f, 0.12f), 0.008f, new(22, 24, 30, 160)); } }); mirrors0 = Mirrors(0.58f, 1.13f, 0.80f); mirrors1 = Mirrors(0.66f, 1.15f, 0.84f);
+        cabSign = Build(b => b.Bevel(default, new(0.17f, 0.24f, 0.80f), 0.03f, Color.White));
+        cabKit = Build(b =>
+        {   // black honeycomb grille with a slim bright edge, the intake and a fold in the bumper, wipers, mirrors, handles, rub strips
+            var bright = new Color(172, 178, 188, 160); var ink = new Color(12, 13, 16, 255); float F(float y) => 2.212f - 0.20f * (y - 0.625f); Vector3 G(float z, float y, float o = 0) => new(F(y) + o, y, z); void Rod(Vector3 p, Vector3 q, float r, Color c) { var w = q - p; if (w.Length() > 1e-4f) Turn(b, p, Vector3.Normalize(w), [new(0, r), new(w.Length(), r)], c, 5); }
+            float Half(float y) => 0.315f + (y - 0.645f) * 0.30f; const float lo = 0.645f, hi = 0.795f; b.Tri2(G(-Half(lo), lo), G(Half(lo), lo), G(Half(hi), hi), G(-Half(hi), hi), new Color(5, 5, 7, 255));
+            for (int row = 0; row < 6; row++) for (int k = -12; k <= 12; k++) { float h = 0.0173f, y = lo + 0.004f + row * 0.026f, z = (k + (row % 2) * 0.5f) * 0.030f; Vector2 P(int i) { float a = i * MathF.PI / 3 + MathF.PI / 6; return new(z + MathF.Cos(a) * h, y + MathF.Sin(a) * h); } for (int i = 0; i < 3; i++) { var u = P(i); var v = P(i + 1); if (MathF.Min(u.Y, v.Y) < lo || MathF.Max(u.Y, v.Y) > hi || MathF.Max(MathF.Abs(u.X), MathF.Abs(v.X)) > Half((u.Y + v.Y) / 2)) continue; Rod(G(u.X, u.Y, 0.004f), G(v.X, v.Y, 0.004f), 0.0032f, new Color(44, 46, 52, 200)); } }
+            foreach (var (p, q) in new[] { (G(-Half(lo), lo), G(Half(lo), lo)), (G(Half(lo), lo), G(Half(hi), hi)), (G(Half(hi), hi), G(-Half(hi), hi)), (G(-Half(hi), hi), G(-Half(lo), lo)) }) Rod(p, q, 0.011f, ink); Rod(G(-Half(hi) - 0.01f, hi + 0.014f), G(Half(hi) + 0.01f, hi + 0.014f), 0.006f, bright);
+            b.Bevel(new(2.300f, 0.395f, 0), new(0.05f, 0.048f, 1.02f), 0.01f, ink); b.Bevel(new(2.05f, 0.30f, 0), new(0.20f, 0.05f, 1.36f), 0.012f, ink); b.Bevel(new(-2.25f, 0.36f, 0), new(0.10f, 0.05f, 1.30f), 0.012f, ink);
+            b.Bevel(new(1.04f, 0.995f, 0), new(0.15f, 0.022f, 1.24f), 0.008f, ink); foreach (float z in new[] { -0.52f, 0.04f }) Rod(new(1.00f, 1.012f, z), new(0.905f, 1.062f, z + 0.50f), 0.0075f, ink);
+            foreach (int s in new[] { -1, 1 })
+            {
+                b.Rounded(new(0.66f, 1.085f, s * 0.965f), X * 0.07f, Y * 0.068f, Z * 0.105f, 0.045f, ink); b.Bevel(new(0.69f, 1.035f, s * 0.84f), new(0.08f, 0.045f, 0.18f), 0.012f, ink);
+                foreach (float x in new[] { -0.50f, 0.30f - 0.84f * 1.25f }) b.Bevel(new(x + 0.02f, 0.885f, s * 0.918f), new(0.15f, 0.028f, 0.022f), 0.007f, ink); b.Bevel(new(0, 0.335f, s * 0.868f), new(1.66f, 0.05f, 0.05f), 0.015f, ink);
+                Rod(new(0.58f, 1.065f, s * 0.800f), new(-1.10f, 1.085f, s * 0.800f), 0.0075f, ink);
+            }
+        });
+        cabTent = Build(b =>
+        {   // the advertising board on the roof: a narrow tent, lit from inside
+            Vector3 P(float x, float y, float z) => new(x, y, z); foreach (int s in new[] { -1, 1 }) { b.Tri2(P(-0.30f, 0, s * 0.20f), P(0.30f, 0, s * 0.20f), P(0.20f, 0.25f, s * 0.045f), P(-0.25f, 0.25f, s * 0.045f), White); float e = s > 0 ? 0.30f : -0.30f, t = s > 0 ? 0.20f : -0.25f; b.Tri2(P(e, 0, -0.20f), P(e, 0, 0.20f), P(t, 0.25f, 0.045f), P(t, 0.25f, -0.045f), White); } b.Tri2(P(-0.25f, 0.25f, -0.045f), P(0.20f, 0.25f, -0.045f), P(0.20f, 0.25f, 0.045f), P(-0.25f, 0.25f, 0.045f), White);
+        });
+        cabFoot = Build(b => b.Bevel(default, new(0.72f, 0.085f, 0.50f), 0.02f, White));
+        vanBox = Build(b => b.Bevel(new(-0.94f, 1.585f, 0), new(2.72f, 1.27f, 2.04f), 0.022f, White));
+        vanRed = Build(b => { foreach (int s in new[] { -1, 1 }) { foreach (float x in new[] { -2.10f, 0.22f }) b.Bevel(new(x, 2.10f, s * 1.032f), new(0.22f, 0.085f, 0.035f), 0.012f, White); b.Bevel(new(0.435f, 2.10f, s * 0.78f), new(0.035f, 0.085f, 0.24f), 0.012f, White); b.Bevel(new(-2.315f, 2.10f, s * 0.82f), new(0.035f, 0.085f, 0.24f), 0.012f, White); b.Bevel(new(2.235f, 0.775f, s * 0.28f), new(0.03f, 0.05f, 0.13f), 0.01f, White); } });
+        vanAmber = Build(b => { b.Bevel(new(-2.315f, 2.10f, 0), new(0.035f, 0.075f, 0.26f), 0.012f, White); foreach (int s in new[] { -1, 1 }) foreach (float x in new[] { -2.12f, 0.24f }) b.Bevel(new(x, 1.005f, s * 1.028f), new(0.10f, 0.035f, 0.02f), 0.006f, White); });
+        vanKit = Build(b =>
+        {   // everything bolted to it: aluminium edges, doors with handles and hinges, windows in frames, lamps' housings, chrome front, mirrors, step
+            var ink = new Color(13, 14, 17, 255); var alu = new Color(158, 164, 174, 255); var gap = new Color(70, 74, 82, 255); var glassy = new Color(10, 13, 19, 110); var bright = new Color(196, 202, 212, 160);
+            void Box(float x, float y, float z, float a, float h, float d, float k, Color c) => b.Bevel(new(x, y, z), new(a, h, d), k, c);
+            foreach (int s in new[] { -1, 1 })
+            {
+                foreach (float x in new[] { -2.285f, 0.405f }) Box(x, 1.585f, s * 1.005f, 0.05f, 1.28f, 0.05f, 0.012f, alu); Box(-0.94f, 2.205f, s * 1.005f, 2.74f, 0.045f, 0.05f, 0.012f, alu); Box(-0.94f, 0.960f, s * 1.012f, 2.74f, 0.050f, 0.05f, 0.012f, alu); Box(0.405f, 2.205f, 0, 0.05f, 0.045f, 2.0f, 0.012f, alu); Box(-2.285f, 2.205f, 0, 0.05f, 0.045f, 2.0f, 0.012f, alu); // edges of the box
+                void Door(float x0, float x1, float y0, float y1) { float z = s * 1.0205f; foreach (float x in new[] { x0, x1 }) Box(x, (y0 + y1) / 2, z, 0.010f, y1 - y0, 0.004f, 0.001f, gap); foreach (float y in new[] { y0, y1 }) Box((x0 + x1) / 2, y, z, x1 - x0, 0.010f, 0.004f, 0.001f, gap); }
+                Door(-2.20f, -1.22f, 1.03f, 1.80f); Door(-1.16f, -0.44f, 1.03f, 1.80f); Door(-0.38f, 0.34f, 1.03f, 1.80f);
+                foreach (float x in new[] { -1.30f, -0.53f, 0.25f }) { Box(x, 1.20f, s * 1.026f, 0.085f, 0.13f, 0.014f, 0.006f, ink); Box(x, 1.20f, s * 1.036f, 0.030f, 0.10f, 0.014f, 0.005f, bright); } foreach (float x in new[] { -2.19f, -1.15f, -0.37f }) foreach (float y in new[] { 1.14f, 1.70f }) Box(x, y, s * 1.028f, 0.035f, 0.075f, 0.016f, 0.005f, alu);
+                Box(-0.80f, 1.535f, s * 1.024f, 0.52f, 0.36f, 0.016f, 0.006f, ink); Box(-0.80f, 1.535f, s * 1.032f, 0.46f, 0.30f, 0.010f, 0.004f, glassy); Box(-0.80f, 1.535f, s * 1.037f, 0.012f, 0.30f, 0.006f, 0.002f, ink); // sliding window
+                foreach (float x in new[] { -2.10f, 0.22f }) Box(x, 2.10f, s * 1.024f, 0.26f, 0.120f, 0.016f, 0.006f, bright); Box(-0.94f, 2.10f, s * 1.026f, 0.20f, 0.090f, 0.022f, 0.008f, bright); // lamp housings and a floodlight
+                Box(-0.02f, 0.47f, s * 0.965f, 1.30f, 0.035f, 0.12f, 0.010f, alu); Box(1.30f - 0.70f, 1.085f, s * 0.962f, 0.15f, 0.030f, 0.020f, 0.006f, ink); // running board, cab door handle
+                b.Rounded(new(1.18f, 1.42f, s * 1.155f), X * 0.05f, Y * 0.145f, Z * 0.085f, 0.035f, ink); foreach (float y in new[] { 1.34f, 1.49f }) Box(1.14f, y, s * 1.00f, 0.025f, 0.022f, 0.26f, 0.006f, ink);
+                Box(-2.325f, 1.44f, s * 0.47f, 0.016f, 1.00f - 0.06f, 0.88f, 0.004f, new Color(206, 210, 216, 120)); Box(-2.336f, 1.64f, s * 0.47f, 0.012f, 0.36f, 0.62f, 0.004f, ink); Box(-2.343f, 1.64f, s * 0.47f, 0.008f, 0.30f, 0.56f, 0.003f, glassy); Box(-2.345f, 1.30f, s * 0.09f, 0.022f, 0.20f, 0.028f, 0.006f, bright); foreach (float y in new[] { 1.06f, 1.44f, 1.84f }) Box(-2.338f, y, s * 0.915f, 0.022f, 0.08f, 0.04f, 0.006f, alu);
+                Box(0.428f, 2.10f, s * 0.78f, 0.016f, 0.120f, 0.28f, 0.006f, bright); Box(-2.308f, 2.10f, s * 0.82f, 0.016f, 0.120f, 0.28f, 0.006f, bright);
+            }
+            Box(-2.40f, 0.44f, 0, 0.26f, 0.06f, 1.72f, 0.014f, alu); for (int k = -8; k <= 8; k++) Box(-2.40f, 0.474f, k * 0.10f, 0.22f, 0.010f, 0.022f, 0.003f, ink); // rear step
+            Box(2.215f, 0.850f, 0, 0.03f, 0.25f, 0.98f, 0.008f, ink); foreach (float y in new[] { 0.722f, 0.978f }) Box(2.228f, y, 0, 0.04f, 0.030f, 1.04f, 0.010f, bright); foreach (float z in new[] { -0.505f, 0.505f }) Box(2.228f, 0.85f, z, 0.04f, 0.28f, 0.030f, 0.010f, bright); for (int k = 0; k < 5; k++) Box(2.236f, 0.772f + k * 0.039f, 0, 0.022f, 0.013f, 0.97f, 0.004f, bright); Box(2.240f, 0.85f, 0, 0.022f, 0.22f, 0.035f, 0.006f, bright); // grille
+            Box(2.265f, 0.515f, 0, 0.11f, 0.20f, 1.86f, 0.035f, bright); foreach (int s in new[] { -1, 1 }) { Box(2.13f, 0.515f, s * 0.935f, 0.26f, 0.18f, 0.06f, 0.020f, bright); Box(2.325f, 0.53f, s * 0.42f, 0.05f, 0.26f, 0.07f, 0.018f, ink); } Box(2.322f, 0.515f, 0, 0.014f, 0.040f, 1.70f, 0.004f, ink); // chrome bumper
+            Box(1.53f, 1.165f, 0, 0.12f, 0.025f, 1.40f, 0.008f, ink); foreach (float z in new[] { -0.62f, 0.06f }) { var p = new Vector3(1.49f, 1.185f, z); var w = new Vector3(1.37f, 1.300f, z + 0.52f) - p; Turn(b, p, Vector3.Normalize(w), [new(0, 0.009f), new(w.Length(), 0.007f)], ink, 6); } // wipers
+            Box(-1.75f, 2.255f, 0, 0.56f, 0.075f, 0.66f, 0.020f, new Color(196, 200, 206, 90)); for (int k = 0; k < 5; k++) Box(-1.95f + k * 0.10f, 2.296f, 0, 0.035f, 0.010f, 0.54f, 0.002f, ink); // air unit on the roof
+        });
+        kitCase = Build(b =>
+        {   // a red case with a white plus on every side and a handle
+            var red = new Color(214, 44, 48, 255); b.Bevel(default, new(1.20f, 0.84f, 0.50f), 0.07f, red); foreach (int s in new[] { -1, 1 }) { b.Bevel(new(0, 0, s * 0.255f), new(0.50f, 0.16f, 0.03f), 0.01f, White); b.Bevel(new(0, 0, s * 0.255f), new(0.16f, 0.50f, 0.03f), 0.01f, White); b.Bevel(new(s * 0.20f, 0.47f, 0), new(0.06f, 0.12f, 0.08f), 0.015f, Gun); } b.Bevel(new(0, 0.54f, 0), new(0.46f, 0.06f, 0.08f), 0.02f, Gun);
+        });
         turretBase = Build(b => { Turn(b, default, Y, [new(-0.12f, 0.34f), new(-0.02f, 0.34f), new(0, 0.32f), new(0, 0)], Gun); Turn(b, default, Y, [new(0, 0.09f), new(0.16f, 0.09f)], Gun, 16); });
         turret = Build(b =>
         {   // a plain roof machine gun: receiver, ammunition box, two grips
@@ -135,7 +186,6 @@ public sealed unsafe partial class Render
                 Turn(b, new(2.10f, 0.545f, s * 0.565f), X, [new(0, 0.046f), new(0.075f, 0.044f), new(0.085f, 0.036f), new(0.07f, 0.032f), new(0.07f, 0)], chrome, 16); Turn(b, new(2.12f, 0.545f, s * 0.565f), X, [new(0, 0.020f), new(0.24f, 0.020f), new(0.24f, 0.028f), new(0.30f, 0.028f), new(0.30f, 0.013f), new(0.26f, 0)], Gun, 14);
                 Turn(b, new(2.045f, 0.705f, s * 0.625f), X, [new(0, 0.128f), new(0.085f, 0.126f), new(0.098f, 0.116f), new(0.080f, 0.108f)], chrome, 32); Bar(new(0.72f, 0.415f, s * 0.846f), new(-0.72f, 0.415f, s * 0.846f), 0.010f);
                 b.Bevel(new(0.70f, 0.72f, s * 0.858f), new(0.20f, 0.085f, 0.018f), 0.004f, ink); Bar(new(0.79f, 0.73f, s * 0.868f), new(0.46f, 0.725f, s * 0.868f), 0.008f); Bar(new(-0.44f, 0.775f, s * 0.858f), new(-0.58f, 0.775f, s * 0.858f), 0.009f);
-                Bar(new(0.47f, 0.935f, s * 0.698f), new(0.055f, 1.262f, s * 0.588f), 0.010f); Bar(new(0.47f, 0.945f, s * 0.700f), new(-1.50f, 0.965f, s * 0.702f), 0.009f);
                 Bar(new(0.86f, 0.93f, s * 0.66f), new(0.84f, 1.02f, s * 0.68f), 0.011f); Turn(b, new(0.80f, 1.045f, s * 0.685f), X, [new(0, 0.048f), new(0.03f, 0.046f), new(0.085f, 0.026f), new(0.10f, 0)], chrome, 16); // mirrors out on the wings
             }
         });
@@ -182,13 +232,32 @@ public sealed unsafe partial class Render
     /// <summary>Draws the HUD symbols once and the lettering for the patrol car.</summary>
     public void MakeIcons(Font f)
     {
+        if (Sheet != null) for (int k = 0; k < CarKind.All.Length; k++) { var q = LoadRenderTexture(128, 128); BeginTextureMode(q); ClearBackground(new Color(255, 255, 255, 0)); Ui.UltSign(k, 64 / Ui.U, 64 / Ui.U, 50 / Ui.U, Color.White); EndTextureMode(); var p = LoadImageFromTexture(q.Texture); ImageFlipVertical(ref p); ExportImage(p, $"{Sheet}ult{k}.png"); UnloadImage(p); UnloadRenderTexture(q); }
         var sh = LoadShaderFromMemory(null!, Shaders.Icon); IconsOk = sh.Id != 0 && sh.Id != Rlgl.GetShaderIdDefault();
         for (int k = 0; k < Ui.Icons.Length; k++)
         {
             var rt = LoadRenderTexture(256, 256); BeginTextureMode(rt); ClearBackground(new Color(0, 0, 0, 0)); Rlgl.DisableColorBlend(); BeginShaderMode(sh); Set(sh, "kind", k); DrawTexturePro(quest.Texture, new(0, 0, quest.Texture.Width, quest.Texture.Height), new(0, 0, 256, 256), default, 0, Color.White); EndShaderMode(); Rlgl.EnableColorBlend(); EndTextureMode();
             var im = LoadImageFromTexture(rt.Texture); ImageFlipVertical(ref im); if (Sheet != null) ExportImage(im, $"{Sheet}icon{k}.png"); var t = LoadTextureFromImage(im); UnloadImage(im); UnloadRenderTexture(rt); GenTextureMipmaps(ref t); SetTextureFilter(t, TextureFilter.Trilinear); Ui.Icons[k] = t;
         }
-        var w = LoadRenderTexture(512, 96); BeginTextureMode(w); ClearBackground(new Color(255, 255, 255, 0)); var m = MeasureTextEx(f, "POLICE", 100, 6); DrawTexturePro(default, default, default, default, 0, Color.White); DrawTextEx(f, "POLICE", new(256 - m.X / 2, 48 - m.Y / 2), 100, 6, Color.White); EndTextureMode(); GenTextureMipmaps(ref w.Texture); SetTextureFilter(w.Texture, TextureFilter.Trilinear); wordTex = w.Texture.Id; SetShaderValue(car, GetShaderLocation(car, "word"), 12, ShaderUniformDataType.Int);
+        letters = f; sheet = LoadRenderTexture(2048, 256 * (Fixed + plateNames.Length)); wordTex = sheet.Texture.Id; Lettering(); SetShaderValue(car, GetShaderLocation(car, "word"), 12, ShaderUniformDataType.Int);
+    }
+    /// <summary>The sheet with everything written on the cars: the fixed words first, then the name of every player for the number plates. The last one is for the car in the menu.</summary>
+    const int Fixed = 4; static readonly string[] fixedWords = ["POLICE", "TAXI", "AMBULANCE", "7C19"]; readonly string[] plateNames = Enumerable.Repeat("", World.Max + 1).ToArray(); Font letters; RenderTexture2D sheet;
+    public static string ShowName = "";
+    void Lettering()
+    {
+        BeginTextureMode(sheet); ClearBackground(new Color(255, 255, 255, 0));
+        for (int k = 0; k < Fixed + plateNames.Length; k++)
+        {
+            string s = k < Fixed ? fixedWords[k] : plateNames[k - Fixed]; if (s == "") continue; float z = 268, gap = k == 1 ? 52 : 16; var m = MeasureTextEx(letters, s, z, gap); float sx = k == 1 ? 1.35f : MathF.Min(k == 0 ? 1.5f : k < Fixed ? 2 : 1.7f, 1920 / m.X);
+            Rlgl.PushMatrix(); Rlgl.Translatef(1024, 128 + 256 * k, 0); Rlgl.Scalef(sx, 1, 1); DrawTextEx(letters, s, new(-m.X / 2, -m.Y / 2), z, gap, Color.White); Rlgl.PopMatrix();
+        }
+        EndTextureMode(); GenTextureMipmaps(ref sheet.Texture); SetTextureFilter(sheet.Texture, TextureFilter.Trilinear);
+    }
+    /// <summary>Writes the sheet again when somebody joined, left or has a new name.</summary>
+    void PlateNames(View v)
+    {
+        bool fresh = false; for (int k = 0; k < plateNames.Length; k++) { string s = (k == World.Max ? ShowName : v.Cars[k].On ? v.Cars[k].Name : plateNames[k]).Trim().ToUpperInvariant(); if (s != plateNames[k]) { plateNames[k] = s; fresh = true; } } if (fresh) Lettering();
     }
     public bool IconsOk; uint wordTex;
     void StripBody(Strip s)

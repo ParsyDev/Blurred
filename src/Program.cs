@@ -19,19 +19,19 @@ static partial class Program
     {
         string? Arg(string k) { int i = Array.IndexOf(a, k); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
         bool Has(string k) => a.Contains(k);
-        if (Arg("--bench") is { } bf) { File.WriteAllText(bf, SelfTest.Bench()); return 0; } if (Arg("--selftest") is { } p) return SelfTest.Run(p, false); if (Arg("--selftest-online") is { } p2) return SelfTest.Run(p2, true);
+        if (Arg("--bench") is { } bf) { File.WriteAllText(bf, SelfTest.Bench(int.Parse(Arg("--level") ?? "1"))); return 0; } if (Arg("--selftest") is { } p) return SelfTest.Run(p, false); if (Arg("--selftest-online") is { } p2) return SelfTest.Run(p2, true);
         try { if (File.Exists(NameFile)) { var l = File.ReadAllLines(NameFile); if (l.Length > 0) name = Session.Clean(l[0]); if (l.Length > 1 && byte.TryParse(l[1], out byte ck) && ck < CarKind.All.Length) kind = ck; if (l.Length > 2 && int.TryParse(l[2], out int vol)) Audio.Volume = Math.Clamp(vol, 0, 100) / 100f; if (l.Length > 4 && int.TryParse(l[4], out int mv)) Music.Volume = Math.Clamp(mv, 0, 100) / 100f; first = l.Length > 3 && l[3].Trim() == "1"; } } catch (IOException) { }
         name = Arg("--name") ?? name; if (Arg("--car") is { } cn) kind = byte.Parse(cn);
 
         SetTraceLogLevel(Has("--trace") ? TraceLogLevel.Warning : TraceLogLevel.None); bool hidden = Has("--hidden");
         SetConfigFlags(ConfigFlags.Msaa4xHint | ConfigFlags.ResizableWindow | ConfigFlags.AlwaysRunWindow | (hidden ? ConfigFlags.HiddenWindow : ConfigFlags.VSyncHint));
         { var sz = (Arg("--size") ?? "1280x720").Split('x'); InitWindow(int.Parse(sz[0]), int.Parse(sz[1]), "Blurred"); } SetWindowMinSize(800, 500); SetExitKey(KeyboardKey.Null); if (hidden) SetTargetFPS(Has("--free") ? 0 : 60);
-        Ui.Load(); R = new Render { First = (first || Has("--first")) && !Has("--chase") }; R.MakeQuestion(Fat); Render.Sheet = Arg("--icons"); R.MakeIcons(Fat); tracks = Store.Playable(); Audio.Open(!hidden); string? wav = Arg("--wav"); var tape = new List<float>();
+        Ui.Load(); R = new Render { First = (first || Has("--first")) && !Has("--chase") }; R.MakeQuestion(Fat); Render.Sheet = Arg("--icons"); Render.Turned = float.Parse(Arg("--turn") ?? "0"); R.MakeIcons(Fat); tracks = Store.Playable(); Audio.Open(!hidden); string? wav = Arg("--wav"); var tape = new List<float>();
         if (Arg("--track") is { } tn && tracks.Find(t => t.Name == tn) is { } td) chosen = td;
         Demo();
 
         // Switches used for automated checks.
-        if (Arg("--pace") is { } pc) pace = int.Parse(pc); if (Has("--host")) Host(int.Parse(Arg("--bots") ?? "2")); else if (Has("--solo")) Solo(); else if (Arg("--join") is { } jc) Join(Code.Parse(jc)!.Value);
+        if (Arg("--pace") is { } pc) pace = int.Parse(pc); if (Arg("--level") is { } lc) level = int.Parse(lc); if (Has("--host")) Host(int.Parse(Arg("--bots") ?? "2")); else if (Has("--solo")) Solo(); else if (Arg("--join") is { } jc) Join(Code.Parse(jc)!.Value);
         if (Arg("--menu") is { } ms) menuSel = int.Parse(ms); if (Has("--paused")) paused = true; help = Has("--controls"); showAll = Has("--all"); if (Has("--joinscreen")) { screen = Screen.Join; lan = new LanFinder(); } if (Has("--editor")) { screen = Screen.Edit; OpenEdit(chosen); eTab = int.Parse(Arg("--tab") ?? "0"); if (Arg("--brush") is { } br) eBrush = int.Parse(br); if (Arg("--pick") is { } pk) { eSel = int.Parse(pk); eWhat = eTab == 1 ? What.Prop : What.Point; } }
         if (Arg("--theme") is { } th) Render.Force = int.Parse(th); bool auto = Has("--auto"), started = false, wrote = false, moved = false, died = false; float quit = float.Parse(Arg("--quit") ?? "0"); var shots = (Arg("--shots") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(float.Parse).ToList(); var work = new List<double>();
 
@@ -44,12 +44,12 @@ static partial class Program
                 if (!started && Arg("--start") is { } need && h1.Connected >= int.Parse(need) && Time > 2) { started = true; h1.W.Laps = int.Parse(Arg("--laps") ?? "3"); h1.W.StartRace(); }
                 if (Arg("--from") is { } fr && h1.W.Phase == Phase.Racing && !moved) { moved = true; h1.W.Move(0, float.Parse(fr)); } if (Has("--die") && Time > float.Parse(Arg("--die")!) && !died) { died = true; h1.W.Kill(0); }
                 if (Has("--armed-bots")) foreach (var q in h1.W.Racers) if (q is { Bot: true }) { if (q.S.Mines == 0) q.S.Mines = 1; if (q.S.Oils == 0) q.S.Oils = 1; if (q.S.Shields == 0) q.S.Shields = 1; }
-                if (Has("--armed") && h1.W.Racers[0] is { } me0) { ref var c = ref me0.S; c.Ammo = 60; c.Nitro = 3; if (c.Rockets == 0) c.Rockets = 2; if (c.Mines == 0) c.Mines = 2; if (c.Shields == 0) c.Shields = 1; if (c.UltT <= 0) c.Ult = 1; if (c.Strips == 0) c.Strips = 1; if (c.Oils == 0) c.Oils = 1; if (c.Waves == 0) c.Waves = 1; if ((Arg("--do") ?? "").Contains("big") && c.Big < 2) c.Big = c.Big > 0 ? 6 : Drive.BigTime; if ((Arg("--do") ?? "").Contains("metal") && c.Metal < 2) c.Metal = 6; if ((Arg("--do") ?? "").Contains("blade")) c.Blades = 9; if ((Arg("--do") ?? "").Contains("hurt")) c.Hp = 18; if ((Arg("--do") ?? "").Contains("flat")) c.Flat = 9; }
+                if (Has("--armed") && h1.W.Racers[0] is { } me0) { ref var c = ref me0.S; c.Ammo = 60; c.Nitro = 3; if (c.Rockets == 0) c.Rockets = 2; if (c.Mines == 0) c.Mines = 2; if (c.Shields == 0) c.Shields = 1; if (c.UltT <= 0) c.Ult = 1; if (c.Strips == 0) c.Strips = 1; if (c.Oils == 0) c.Oils = 1; if (c.Waves == 0) c.Waves = 1; if ((Arg("--do") ?? "").Contains("big") && c.Big < 2) c.Big = c.Big > 0 ? 6 : Drive.BigTime; if ((Arg("--do") ?? "").Contains("metal") && c.Metal < 2) c.Metal = 6; if ((Arg("--do") ?? "").Contains("blade")) c.Blades = 9; if ((Arg("--do") ?? "").Contains("hurt")) c.Hp = 18; if ((Arg("--do") ?? "").Contains("flat")) c.Flat = (byte)(c.Kind == CarKind.Bike ? (Arg("--do") ?? "").Contains("rear") ? 4 : 5 : 9); }
             }
             if ((Arg("--do") ?? "").Contains("boom")) R.TestBoom(S?.V); Update(dt, auto, Arg("--do") ?? "");
             bool inLobby = screen == Screen.Game && S is { Ended: null } && S.V.Phase == Phase.Lobby && S is not ClientSession { Joined: false }; R.Middle = screen == Screen.Menu || inLobby && S!.Link == null; R.Showroom = screen is Screen.Menu or Screen.Join || inLobby; R.Edit = screen == Screen.Edit; if (R.Edit) EditFrame(dt); else { R.ViewSize = 72; R.Ghost = null; } var vw = R.Edit ? eView : S!.V; R.Step(vw, dt); R.Glow(vw);
             { var nw = inLobby ? S!.Link == null ? "SOLO" : "LOBBY" : menuWords[screen == Screen.Join ? 2 : menuSel]; if (R.Showroom && nw != word) { word = nw; wordAge = 0; } }
-            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; if (R.Showroom) Wall(word, wordAge += dt, R.Middle ? 48 : 470); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); Screens(dt); R.GlowUi(); overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
+            BeginDrawing(); Clicked = IsMouseButtonPressed(MouseButton.Left); OverUi = false; Ui.StageKind = kind; Render.ShowName = name; bool stage = Has("--stage"); if (stage) { word = "BLURRED"; wordAge = 9; } if (R.Showroom) Wall(word, wordAge += dt, R.Middle ? 48 : 470); R.Draw(R.Edit ? eView : S!.V); R.UnderUi(); if (!stage) { Screens(dt); R.GlowUi(); } overUi = OverUi; Hear(dt); if (wav != null) { var part = new float[(int)(dt * Audio.Rate) * 2]; Audio.Fill(part); tape.AddRange(part); } if (Time > 3) work.Add(GetTime() - t0); EndDrawing(); if (Time > 5) frames.Add(GetFrameTime());
             if (shots.Count > 0 && Time >= shots[0]) { var img = LoadImageFromScreen(); ExportImage(img, Arg("--out") + shots[0].ToString("0.000") + ".png"); UnloadImage(img); shots.RemoveAt(0); }
             if (quit > 0 && Time > quit) break;
         }
@@ -69,8 +69,8 @@ static partial class Program
     }
     static void Set(Session s, Screen sc) { S?.Dispose(); lan?.Dispose(); lan = null; S = s; screen = sc; paused = false; feed.Clear(); bigT = 0; got = 9; lastRoll = 0; lastPlace = 0; editName = false; latchMine = latchRocket = latchShield = latchUlt = latchFix = latchStrip = latchOil = latchHop = false; }
     static void Demo() { testing = false; tracks = Store.Playable(); Track.Load(chosen); var h = new HostSession("", 8, false, player: false); h.W.StartRace(); Set(h, Screen.Menu); }
-    static int pace = 1; // stays for the next race
-    static HostSession Paced(HostSession h) { h.W.Pace = pace; return h; }
+    static int pace = 1, level = 1; // stay for the next race
+    static HostSession Paced(HostSession h) { h.W.Pace = pace; h.W.Level = level; return h; }
     static void Solo() { Track.Load(chosen); Set(Paced(new HostSession(name, 5, false)), Screen.Game); }
     static void Host(int bots) { Track.Load(chosen); Set(Paced(new HostSession(name, bots, true)), Screen.Game); }
     static void Join(Code c) => Set(new ClientSession(name, [c.Public, c.Lan], c.Key), Screen.Game);
@@ -144,6 +144,9 @@ static partial class Program
         switch (e.Type)
         {
             case Ev.Beep: Shout(((int)MathF.Ceiling(v.PhaseTime)).ToString(), 1); break; case Ev.Go: Shout("GO!"); break; case Ev.Ult: if (e.A == v.Me) Shout(CarKind.All[Math.Min((int)e.B, CarKind.All.Length - 1)].UltName, 1.1f); break;
+            case Ev.Ride: if (e.A == v.Me) Shout("PASSENGER: " + N(e.B).ToUpper()); else if (e.B == v.Me) Shout("TAKEN BY TAXI", 1.8f); break;
+            case Ev.DropOff when e.A == v.Me && e.B == 255: Shout("NOBODY CLOSE", 1); break;
+            case Ev.Heal when e.A == v.Me: Shout("+" + e.B + " HP", 1); break;
             case Ev.Fuel when e.A == v.Me: fuelText = "RAM"; break;
             case Ev.Wreck: feed.Add((e.B < World.Max ? $"{N(e.B)} wrecked {N(e.A)}" : $"{N(e.A)} got wrecked", e.B < World.Max ? Render.Colors[e.B] : Soft, 4)); if (e.B == v.Me && e.B != e.A) Shout("WRECKED " + N(e.A).ToUpper()); break;
             case Ev.Lap when e.A == v.Me: Shout(e.B == v.Laps ? "FINAL LAP!" : "LAP " + e.B); break;
@@ -173,8 +176,8 @@ static partial class Program
         if (hit >= 0) SaveName(); if (open) { Clicked = IsMouseButtonPressed(MouseButton.Left); Controls(); return; }
         switch (hit) { case 0: Solo(); break; case 1: Host(2); break; case 2: screen = Screen.Join; lan = new LanFinder(); break; case 3: OpenEdit(chosen); eOpen = false; screen = Screen.Edit; break; }
     }
-    static readonly string[] ultText = ["Leaves slippery ice behind you", "Blocks the road, only one gap", "Mends your tyres and charges", "Rides up and drives over others", "Hooks a car or wall, pulls you in", "Huge slipstream, also from far back", "Free nitro, sets the road on fire"];
-    static readonly string[] traits = ["Steady all-rounder", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click", "Passing cars close pulls you on"];
+    static readonly string[] ultText = ["Leaves slippery ice behind you", "Blocks the road, refills 25% nitro", "Charges with wheel blades, mends tyres", "Rides up and drives over others", "Hooks a car or wall, pulls you in", "Huge slipstream, also from far back", "Free nitro, sets the road on fire", "Takes a car along, into walls", "Shoves and hurts cars ahead"];
+    static readonly string[] traits = ["Nitro lasts longer, grinds cooler", "Front rams hit harder, no damage", "Plates throw bullets back", "Boosts on HP when nitro is empty", "Two small front guns, self-loading", "Mends a tyre with one click", "Passing cars close pulls you on", "No bumps for a while refills nitro", "Heals itself, drops a repair case"];
     static readonly float[] statBar = new float[4];
     static readonly float[] pickIn = new float[CarKind.All.Length];
     /// <summary>The car choice: one dark strip across the whole screen with a sign for every car, then its name and values, and what it can do.</summary>
@@ -182,7 +185,7 @@ static partial class Program
     {
         const float h = 100; float dt = GetFrameTime(), sw = SW, y0 = SH - 184 - 14 - h, x = 48; int n = CarKind.All.Length, was = kind; var hue = Mix(Tone(StageA), Paper, 0.30f); var grey = new Color(172, 178, 198, 255); Rect(0, y0, sw, h, new(8, 9, 14, 190));
         if (!editName && !help && !paused) { int d = IsKeyPressed(KeyboardKey.Down) || IsKeyPressed(KeyboardKey.S) ? 1 : IsKeyPressed(KeyboardKey.Up) || IsKeyPressed(KeyboardKey.W) ? n - 1 : 0; if (d != 0) kind = (byte)((kind + d) % n); }
-        bool slim = sw < 1240; float cw = slim ? 52 : 58, tp = slim ? 4 : 5; for (int i = 0; i < n; i++)
+        bool slim = sw < 1240; float cw = slim ? 45 : 58, tp = slim ? 3 : 5; for (int i = 0; i < n; i++)
         {
             float bx = x + i * cw; bool o = Zone(bx, y0, cw, h); if (o && Clicked) kind = (byte)i; float a = pickIn[i] += ((i == kind ? 1 : 0) - pickIn[i]) * (1 - MathF.Exp(-18 * dt));
             if (a > 0.02f) Rect(bx, y0 + h * (1 - a), cw, h * a, hue); UltSign(i, bx + cw / 2, y0 + h / 2, 17.5f + 2.5f * a, Mix(o ? Paper : grey, Ink, a));
@@ -192,10 +195,10 @@ static partial class Program
         var bars = new (string name, float v)[] { ("Speed", (k.Speed - 0.90f) / 0.13f), ("Acceleration", (k.Accel - 0.90f) / 0.24f), ("Handling", (k.Turn - 0.91f) / 0.18f), ("Armour", (k.Tough - 0.74f) / 0.46f) };
         for (int i = 0; i < 4; i++)
         {
-            float want = Math.Clamp(bars[i].v, 0.08f, 1), bx = x + i / 2 * (slim ? 196 : 226), by = y0 + 50 + i % 2 * 22, lab = i < 2 ? 92 : 68; statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * dt)); const int ticks = 20; int on = Math.Max(1, (int)MathF.Round(statBar[i] * ticks)); T(bars[i].name, bx, by, 16, grey);
+            float want = Math.Clamp(bars[i].v, 0.08f, 1), bx = x + i / 2 * (slim ? 172 : 226), by = y0 + 50 + i % 2 * 22, lab = i < 2 ? 92 : 68; statBar[i] += (want - statBar[i]) * (1 - MathF.Exp(-12 * dt)); const int ticks = 20; int on = Math.Max(1, (int)MathF.Round(statBar[i] * ticks)); T(bars[i].name, bx, by, 16, grey);
             for (int t = 0; t < ticks; t++) { float th = t % 5 == 4 || t == 0 ? 11 : 7; DrawLineEx(new Vector2(bx + lab + t * tp, by + 15 - th) * U, new Vector2(bx + lab + t * tp, by + 15) * U, 2 * U, t < on ? Paper : new Color(255, 255, 255, 46)); }
         }
-        if (sw < 1080) return; float rx = sw - 48; Lean(k.UltName, rx, y0 + 27, 19, hue, 2); T(ultText[kind], rx, y0 + 50, 16, Paper, 2); T(traits[kind], rx, y0 + 72, 16, grey, 2);
+        if (sw < 1080) return; float rx = sw - 48; Lean(k.UltName, rx, y0 + 27, 19, hue, 2); UltSign(kind, rx - FatW(k.UltName, 19) - 24, y0 + 27, 11.5f, hue); T(ultText[kind], rx, y0 + 50, 16, Paper, 2); T(traits[kind], rx, y0 + 72, 16, grey, 2);
     }
     /// <summary>All keys on one page, so that the front page stays empty.</summary>
     static void Controls()
@@ -222,10 +225,26 @@ static partial class Program
     static void Tyres(in Car c, float x, float y)
     {
         float dt = GetFrameTime(); bool on = c.Flat != 0 && c.Alive; tyreIn += ((on ? 1 : 0) - tyreIn) * (1 - MathF.Exp(-12 * dt)); if (c.Fix > tyreFix + 0.05f) tyrePunch = 1; tyreFix = c.Fix; tyrePunch *= MathF.Exp(-10 * dt); if (tyreIn < 0.03f) return; float a = tyreIn, beat = 0.5f + 0.5f * MathF.Sin(Time * 9); y += 14 * (1 - a);
-        float s = 76 * (1 + 0.07f * tyrePunch), cx = x - 84; Glass(cx, y, s, Ui.Mix(new(255, 92, 84, 255), Accent, tyrePunch), a); void Body(float w, float h, float r, Color col) => DrawRectangleRounded(new((cx - w / 2) * U, (y - h / 2) * U, w * U, h * U), r, 8, col); Body(21, 46, 0.55f, Blend(Paper, 0.95f * a)); DrawRectangleRounded(new((cx - 7.5f) * U, (y - 9) * U, 15 * U, 8 * U), 0.4f, 6, Blend(Night, 0.85f * a)); DrawRectangleRounded(new((cx - 7) * U, (y + 9) * U, 14 * U, 5 * U), 0.4f, 6, Blend(Night, 0.85f * a));
-        int first = BitOperations.TrailingZeroCount((uint)c.Flat); for (int i = 0; i < 4; i++) { bool bad = (c.Flat >> i & 1) != 0; float wx = cx + (i % 2 == 0 ? -15 : 15), wy = y + (i < 2 ? -14 : 14); if (bad) DrawCircleV(new Vector2(wx, wy) * U, (11 + 3 * beat) * U, Blend(Red, (i == first ? 0.35f : 0.18f) * a)); DrawRectangleRounded(new((wx - 3) * U, (wy - 7) * U, 6 * U, 14 * U), 0.6f, 6, Blend(bad ? Ui.Mix(Red, Paper, i == first ? 0.35f * beat : 0) : Paper, a)); }
-        int n = BitOperations.PopCount(c.Flat), need = Math.Max(1, (int)MathF.Ceiling(1 / (c.Kind == CarKind.Race ? 1 : Drive.FixPress) - 0.01f)); float tx = cx + 56; Over(n > 1 ? n + " FLAT TYRES" : "FLAT TYRE", tx, y - 32, 22, Blend(Paper, a), 0); if (a > 0.6f) Key("MMB", tx, y - 4 - 2 * beat); Over("PRESS", tx + KeyW("MMB") + 9, y - 2, 16, Blend(new(198, 205, 220, 255), a), 0);
+        float s = 76 * (1 + 0.07f * tyrePunch), cx = x - 84; Glass(cx, y, s, Ui.Mix(new(255, 92, 84, 255), Accent, tyrePunch), a); if (c.Kind == CarKind.Bike) BikeTyres(c.Flat, cx, y, a, beat); else CarTyres(c.Flat, cx, y, a, beat);
+        int n = BitOperations.PopCount(c.Flat), need = Math.Max(1, (int)MathF.Ceiling(1 / (c.Kind == CarKind.Race ? 1 : Drive.FixPress) - 0.01f)); float tx = cx + 56; Over(c.Kind == CarKind.Bike ? n > 1 ? "BOTH TYRES FLAT" : (c.Flat & 1) != 0 ? "FRONT TYRE FLAT" : "REAR TYRE FLAT" : n > 1 ? n + " FLAT TYRES" : "FLAT TYRE", tx, y - 32, 22, Blend(Paper, a), 0); if (a > 0.6f) Key("MMB", tx, y - 4 - 2 * beat); Over("PRESS", tx + KeyW("MMB") + 9, y - 2, 16, Blend(new(198, 205, 220, 255), a), 0);
         const float wide = 148; float gap = 5, one = (wide - gap * (need - 1)) / need; for (int k = 0; k < need; k++) { float fill = Math.Clamp(c.Fix * need - k, 0, 1), px = tx + k * (one + gap); Rect(px, y + 29, one, 4, Blend(Paper, 0.25f * a)); if (fill > 0) Rect(px, y + 29, one * fill, 4, Blend(Accent, a)); }
+    }
+    /// <summary>The car from above with its four wheels.</summary>
+    static void CarTyres(int flat, float cx, float y, float a, float beat)
+    {
+        void Body(float w, float h, float r, Color col) => DrawRectangleRounded(new((cx - w / 2) * U, (y - h / 2) * U, w * U, h * U), r, 8, col); Body(21, 46, 0.55f, Blend(Paper, 0.95f * a)); DrawRectangleRounded(new((cx - 7.5f) * U, (y - 9) * U, 15 * U, 8 * U), 0.4f, 6, Blend(Night, 0.85f * a)); DrawRectangleRounded(new((cx - 7) * U, (y + 9) * U, 14 * U, 5 * U), 0.4f, 6, Blend(Night, 0.85f * a));
+        int first = BitOperations.TrailingZeroCount((uint)flat); for (int i = 0; i < 4; i++) { bool bad = (flat >> i & 1) != 0; float wx = cx + (i % 2 == 0 ? -15 : 15), wy = y + (i < 2 ? -14 : 14); if (bad) DrawCircleV(new Vector2(wx, wy) * U, (11 + 3 * beat) * U, Blend(Red, (i == first ? 0.35f : 0.18f) * a)); DrawRectangleRounded(new((wx - 3) * U, (wy - 7) * U, 6 * U, 14 * U), 0.6f, 6, Blend(bad ? Ui.Mix(Red, Paper, i == first ? 0.35f * beat : 0) : Paper, a)); }
+    }
+    /// <summary>The motorcycle from the side with its two wheels, the front one on the right.</summary>
+    static void BikeTyres(int flat, float cx, float y, float a, float beat)
+    {
+        Vector2 P(float u, float v) => new Vector2(cx + u, y + v) * U; var ink = Blend(Paper, 0.95f * a); void L(float x0, float y0, float x1, float y1, float w) { DrawLineEx(P(x0, y0), P(x1, y1), w * U, ink); DrawCircleV(P(x0, y0), w / 2 * U, ink); DrawCircleV(P(x1, y1), w / 2 * U, ink); }
+        L(-17, 11, -3, 5, 3.2f); L(17, 11, 9, -11, 3.2f); L(9, -11, 3, -14, 3); L(-22, -7, -7, -4, 4.5f); L(-7, -4, 6, -6, 8); L(-3, 5, 5, 3, 8.5f); L(10, -6, 12, -5, 5); // swing arm, fork, handlebar, seat, tank, engine, lamp
+        foreach (int s in new[] { 1, -1 })
+        {
+            bool bad = (flat & (s > 0 ? 1 : 4)) != 0, next = bad && (s > 0 || (flat & 1) == 0); var o = P(s * 17, 11); var col = bad ? Ui.Mix(Red, Paper, next ? 0.35f * beat : 0) : Paper; if (bad) DrawCircleV(o, (14 + 3 * beat) * U, Blend(Red, (next ? 0.35f : 0.18f) * a));
+            DrawRing(o, 6.2f * U, 10 * U, bad ? 130 : 0, bad ? 410 : 360, 40, Blend(col, a)); DrawCircleV(o, 2.2f * U, Blend(col, a)); if (bad) DrawRectangleRounded(new((cx + s * 17 - 9) * U, (y + 17) * U, 18 * U, 4 * U), 0.8f, 6, Blend(col, a)); // a flat one is squashed on the ground
+        }
     }
     static void SaveName() { name = Session.Clean(name); try { File.WriteAllText(NameFile, name + "\n" + kind + "\n" + (int)MathF.Round(Audio.Volume * 100) + "\n" + (R.First ? 1 : 0) + "\n" + (int)MathF.Round(Music.Volume * 100)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     static void JoinUi()
@@ -261,7 +280,7 @@ static partial class Program
         }
         if (R.Hurt > 0.01f) { int w = GetScreenWidth(), h = GetScreenHeight(), e = w / 9; Color r0 = new(255, 30, 40, 0), r1 = new(255, 30, 40, (int)(R.Hurt * 78)); DrawRectangleGradientH(0, 0, e, h, r1, r0); DrawRectangleGradientH(w - e, 0, e, h, r0, r1); DrawRectangleGradientV(0, h - h / 9, w, h / 9, r0, r1); }
         // A patrol car with its siren on lights up the edges of everybody's screen nearby.
-        if (me != null) foreach (var o in v.Cars) if (o is { On: true } && o.S is { Alive: true, Kind: 1, UltT: > 0 } && Vector2.Distance(o.Pos, me.Pos) < 50)
+        if (me != null) foreach (var o in v.Cars) if (o is { On: true } && o.S is { Alive: true, Kind: 1 or CarKind.Ambulance, UltT: > 0 } && Vector2.Distance(o.Pos, me.Pos) < 50)
             { float k = MathF.Min(1, o.S.UltT) * (1 - Vector2.Distance(o.Pos, me.Pos) / 50) * (0.5f + 0.5f * MathF.Sin(Time * 14)); int w = GetScreenWidth(), h = GetScreenHeight(), e = w / 7; bool flip = (int)(Time * 14 / MathF.Tau) % 2 == 0; Color a = new(255, 40, 55, 0), b = new(50, 110, 255, 0), a1 = new(a.R, a.G, a.B, (byte)(150 * k)), b1 = new(b.R, b.G, b.B, (byte)(150 * k)); if (flip) (a, b, a1, b1) = (b, a, b1, a1); DrawRectangleGradientH(0, 0, e, h, a1, a); DrawRectangleGradientH(w - e, 0, e, h, b, b1); break; }
         R.UnderUi(); // the red and blue edges above are not meant to shine
         bool race = v.Phase is Phase.Racing or Phase.Countdown, lobby = v.Phase == Phase.Lobby;
@@ -275,7 +294,7 @@ static partial class Program
             bool eats = me.S is { Kind: 3, Boosting: true, Boost: <= 0, Nitro: < 0.05f }, fill = me.S.Drifting && me.S.Charge > 0.05f; Gauge(gx, dy - 38, 37, me.S.Hp / 100, $"{MathF.Ceiling(MathF.Max(0, me.S.Hp)):0}", "HP", eats ? Mix(Red, Paper, 0.5f + 0.5f * MathF.Sin(Time * 16)) : me.S.Hp > 40 ? Paper : Red, 5);
             Gauge(gx, dy + 56, 37, me.S.Nitro / Drive.MaxNitro, $"{me.S.Nitro / Drive.MaxNitro * 100:0}", "NITRO", fill ? Mix(Accent, Paper, 0.5f + 0.5f * MathF.Sin(Time * 14)) : Accent, fill ? 8 : 5);
             Fuel(gx, dy + 56, me.S.Nitro / Drive.MaxNitro); Perk(me.S, dx, dy - 144, dt); if (me.S.Grind > 0) Balance(me.S, sw / 2, sh * 0.74f);
-            { var ck = CarKind.All[me.S.Kind]; bool on = me.S.UltT > 0; UltIcon(me.S.Kind, gx - 94, dy + 56, 35, on ? me.S.UltT / ck.UltTime : me.S.Ult, on, "F"); }
+            { var ck = CarKind.All[me.S.Kind]; bool on = me.S.UltT > 0; UltIcon(me.S.Kind, gx - 94, dy + 56, 35, on ? me.S.UltT / (me.S.Fare > 0 ? Drive.RideTime : ck.UltTime) : me.S.Ult, on, "F"); if (me.S.Kind == CarKind.Taxi) CleanIcon(gx - 94, dy - 38, 29, me.S.Calm / Drive.CalmTime); }
             if (race)
             {
                 if (Music.Now is { } song && Music.Volume > 0 && Music.Age < 6) { float a = Math.Clamp(MathF.Min(Music.Age * 3, 6 - Music.Age), 0, 1); Over(song.Title, 44, 40, 20, Blend(Paper, a)); Over(song.Artist, 44, 64, 16, Blend(Soft, a)); }
@@ -345,11 +364,11 @@ static partial class Program
             }
         }
         Garage();
-        const float gap = 10, th = 108; float ty = sh - 184, all = sw - 96 - gap * 4, mw = all * 0.35f, nw = all * 0.10f, tx = 48; int ti = Math.Max(0, tracks.FindIndex(t => t.Name == Track.Cur.Def.Name)), bots = h?.W.All.Count(r => r.Bot) ?? 0;
+        const float gap = 10, th = 108; float ty = sh - 184, all = sw - 96 - gap * (h != null ? 5 : 4), mw = all * (h != null ? 0.29f : 0.35f), nw = all * 0.09f, tx = 48; int ti = Math.Max(0, tracks.FindIndex(t => t.Name == Track.Cur.Def.Name)), bots = h?.W.All.Count(r => r.Bot) ?? 0;
         void Pick(int d) { chosen = tracks[((ti + d) % tracks.Count + tracks.Count) % tracks.Count]; h!.W.SetTrack(chosen); }
-        Choice("Map", Track.Cur.Def.Name.ToUpperInvariant(), tx, ty, mw, th, h == null ? null : Pick); MiniTrack(tx + mw - 214, ty + 16, 110, 76, Paper); tx += mw + gap;
-        if (h != null) { Choice("Bots", bots.ToString(), tx, ty, nw, th, d => h.W.SetBots(bots + d), "-", "+"); tx += nw + gap; Choice("Laps", h.W.Laps.ToString(), tx, ty, nw, th, d => h.W.Laps = Math.Clamp(h.W.Laps + d, 1, 9), "-", "+"); tx += nw + gap; }
-        float pw = all * 0.17f; Choice("Speed", World.Paces[v.Pace].name, tx, ty, pw, th, h == null ? null : d => pace = h.W.Pace = Math.Clamp(h.W.Pace + d, 0, World.Paces.Length - 1)); tx += pw + gap;
+        Choice("Map", Track.Cur.Def.Name.ToUpperInvariant(), tx, ty, mw, th, h == null ? null : Pick); MiniTrack(tx + mw - 192, ty + 16, 94, 76, Paper); MapTag(Track.Cur.Def.Name, tx + 18, ty + 13); tx += mw + gap;
+        if (h != null) { Choice("Bots", bots.ToString(), tx, ty, nw, th, d => h.W.SetBots(bots + d), "-", "+"); tx += nw + gap; float bw = all * 0.14f; Choice("Bot level", h.W.Bots.Name, tx, ty, bw, th, d => level = h.W.Level = Math.Clamp(h.W.Level + d, 0, World.Levels.Length - 1)); tx += bw + gap; Choice("Laps", h.W.Laps.ToString(), tx, ty, nw, th, d => h.W.Laps = Math.Clamp(h.W.Laps + d, 1, 9), "-", "+"); tx += nw + gap; }
+        float pw = all * 0.16f; Choice("Speed", World.Paces[v.Pace].name, tx, ty, pw, th, h == null ? null : d => pace = h.W.Pace = Math.Clamp(h.W.Pace + d, 0, World.Paces.Length - 1)); tx += pw + gap;
         float lw = sw - 48 - tx; if (h == null) { Card(tx, ty, lw, th, Steel); Cap("Ready", tx + 18, ty + th - 64, Soft, 0, 17); Lean("WAITING FOR THE HOST", tx + 18, ty + th - 29, 23, Paper); }
         bool go = h != null && Button("Start race", tx, ty, lw, th, true, 1), leave = false; float fx = 48;
         bool Foot(string k, string s) { float kw = KeyW(k), fw = kw + W(s, 18) + 30, fy = sh - 56; bool o = Zone(fx, fy, fw, 34); Key(k, fx, fy + 6); T(s, fx + kw + 9, fy + 8, 18, o ? Accent : Paper); fx += fw + 8; return o && Clicked; }
